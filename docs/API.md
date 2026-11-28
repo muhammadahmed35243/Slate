@@ -120,12 +120,22 @@ Read: any member. Write: owner or manager.
 
 A wrong token gives **403**. A missing token gives **401**. A conversation that belongs to another widget gives **404**.
 
+### Chat tools (owner: Shahzeb)
+While answering a visitor message, the assistant can call these tools (`services/chat.service.js`). There are no separate endpoints: they run inside `POST …/conversations/:conversationId/messages`. The model gets at most 3 tool rounds per message and then must reply in text. `response_ms` is the total time of all model calls.
+
+| Tool | Arguments | What it does |
+|---|---|---|
+| `capture_lead` | `name, contact, service?` | Creates the conversation's lead (one per conversation), or updates it. Also saves `visitor_name` / `visitor_contact` on the conversation. Logs `lead.created` |
+| `get_available_slots` | `service, date (YYYY-MM-DD)` | Free start times in the business's timezone: opening hours, in 30-minute steps, where the whole service fits, minus overlapping scheduled appointments and past times. Returns up to 12 as `{ start (ISO), time }`. Dates from today up to 60 days ahead |
+| `book_appointment` | `service, start, name, contact` | Re-checks that `start` is still free, saves the lead, inserts the appointment and marks the lead **Won**. Logs `appointment.booked` |
+
+Tools never fail the request. Problems come back to the model as `{ error, message }` so it can explain them: `unknown_service` (lists the services), `invalid_date`, `date_in_past`, `date_too_far`, `missing_details`, `invalid_start`, `slot_unavailable`, `slot_taken`. **No double booking (NFR-6):** the slot is re-checked before inserting, and the unique index on `(business_id, scheduled_at)` turns a race into `slot_taken`.
+
 ---
 
 ## Still to be added by module owners
 | Module | Owner |
 |---|---|
-| Chat tool calling (capture lead, slots, booking) | Shahzeb |
 | Conversations, Leads, Appointments, slots, public booking | Sajjad |
 | Team & invites, Billing + Stripe webhook, Vapi webhook, RLS | Soban |
 
