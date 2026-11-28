@@ -14,6 +14,7 @@ import * as business from '../controllers/business.controller.js';
 import * as overview from '../controllers/overview.controller.js';
 import faqRoutes from './faq.routes.js';
 import serviceRoutes from './service.routes.js';
+import assistantRoutes from './assistant.routes.js';
 
 const router = Router();
 
@@ -42,5 +43,6 @@ router.get('/:businessId/overview', member, asyncHandler(overview.overview));
 // Module routers nested under a business (each uses Router({ mergeParams: true }))
 router.use('/:businessId/faqs', member, faqRoutes);
 router.use('/:businessId/services', member, serviceRoutes);
+router.use('/:businessId/assistants', member, assistantRoutes);
 
 export default router;
