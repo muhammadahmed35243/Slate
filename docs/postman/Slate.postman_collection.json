@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Slate API",
-    "description": "Slate backend (Express + Supabase).\n\n1. Set the collection variables `supabaseUrl`, `anonKey` (publishable key), `email` and `password`. The demo user from `npm run seed -w server` works: demo@sunrisedental.test + SEED_DEMO_PASSWORD from server/.env.\n2. Run **Auth → Log in**. It saves `token` automatically.\n3. Run **Businesses → List my businesses**. It saves `businessId` and `widgetKey` from the first business.\n\nEvery request under Me, Businesses, Maps and Overview sends `Authorization: Bearer {{token}}` (set at collection level).",
+    "description": "Slate backend (Express + Supabase).\n\n1. Set the collection variables `supabaseUrl`, `anonKey` (publishable key), `email` and `password`. The demo user from `npm run seed -w server` works: demo@sunrisedental.test + SEED_DEMO_PASSWORD from server/.env.\n2. Run **Auth → Log in**. It saves `token` automatically.\n3. Run **Businesses → List my businesses**. It saves `businessId` and `widgetKey` from the first business.\n\nEvery request under Me, Businesses, Maps, FAQs, Services and Assistants sends `Authorization: Bearer {{token}}` (set at collection level).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -17,7 +17,12 @@
     { "key": "token", "value": "" },
     { "key": "businessId", "value": "" },
     { "key": "widgetKey", "value": "" },
-    { "key": "placeId", "value": "" }
+    { "key": "placeId", "value": "" },
+    { "key": "faqId", "value": "" },
+    { "key": "serviceId", "value": "" },
+    { "key": "assistantId", "value": "" },
+    { "key": "conversationId", "value": "" },
+    { "key": "visitorToken", "value": "" }
   ],
   "item": [
     {
@@ -191,8 +196,429 @@
       ]
     },
     {
+      "name": "FAQs",
+      "item": [
+        {
+          "name": "List FAQs (?search=)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/faqs?search=hours"
+          }
+        },
+        {
+          "name": "Create FAQ",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('faqId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Do you accept walk-ins?\",\n  \"answer\": \"Yes, but booked patients are seen first.\"\n}"
+            },
+            "url": "{{baseUrl}}/businesses/{{businessId}}/faqs"
+          }
+        },
+        {
+          "name": "Bulk create FAQs (from website import)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"question\": \"Is parking available?\",\n      \"answer\": \"Yes, free parking in front of the clinic.\"\n    },\n    {\n      \"question\": \"Do you take card payments?\",\n      \"answer\": \"Yes, all major cards.\"\n    }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/businesses/{{businessId}}/faqs/bulk"
+          }
+        },
+        {
+          "name": "Get FAQ",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/faqs/{{faqId}}"
+          }
+        },
+        {
+          "name": "Update FAQ",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"answer\": \"Yes. Walk-ins are welcome; booked patients are seen first.\"\n}"
+            },
+            "url": "{{baseUrl}}/businesses/{{businessId}}/faqs/{{faqId}}"
+          }
+        },
+        {
+          "name": "Delete FAQ",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/faqs/{{faqId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Services",
+      "item": [
+        {
+          "name": "List services",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/services"
+          }
+        },
+        {
+          "name": "Create service",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('serviceId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Teeth Whitening\",\n  \"description\": \"In-clinic whitening session\",\n  \"price\": 12000,\n  \"duration_minutes\": 60\n}"
+            },
+            "url": "{{baseUrl}}/businesses/{{businessId}}/services"
+          }
+        },
+        {
+          "name": "Bulk create services",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"name\": \"Consultation\",\n      \"price\": 1500,\n      \"duration_minutes\": 20\n    }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/businesses/{{businessId}}/services/bulk"
+          }
+        },
+        {
+          "name": "Get service",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/services/{{serviceId}}"
+          }
+        },
+        {
+          "name": "Update service",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"price\": 11000\n}"
+            },
+            "url": "{{baseUrl}}/businesses/{{businessId}}/services/{{serviceId}}"
+          }
+        },
+        {
+          "name": "Delete service",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/services/{{serviceId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Assistants",
+      "item": [
+        {
+          "name": "List assistants (saves assistantId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const list = pm.response.json();",
+                  "if (list.length) pm.collectionVariables.set('assistantId', list[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/assistants"
+          }
+        },
+        {
+          "name": "Create assistant (Pro allows 3)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('assistantId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Ava\",\n  \"tone\": \"friendly\",\n  \"greeting_message\": \"Hi! How can I help you today?\"\n}"
+            },
+            "url": "{{baseUrl}}/businesses/{{businessId}}/assistants"
+          }
+        },
+        {
+          "name": "Get assistant (with linked FAQs and services)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/assistants/{{assistantId}}"
+          }
+        },
+        {
+          "name": "Update assistant",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tone\": \"professional\",\n  \"is_active\": true\n}"
+            },
+            "url": "{{baseUrl}}/businesses/{{businessId}}/assistants/{{assistantId}}"
+          }
+        },
+        {
+          "name": "Link FAQs and services (replaces the set)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"faqIds\": [\n    \"{{faqId}}\"\n  ],\n  \"serviceIds\": [\n    \"{{serviceId}}\"\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/businesses/{{businessId}}/assistants/{{assistantId}}/links"
+          }
+        },
+        {
+          "name": "Upload avatar (PNG/JPEG/WebP, max 2 MB)",
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/businesses/{{businessId}}/assistants/{{assistantId}}/avatar"
+          }
+        },
+        {
+          "name": "Live preview (nothing stored)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"How much is a cleaning?\",\n  \"draft\": {\n    \"tone\": \"casual\"\n  }\n}"
+            },
+            "url": "{{baseUrl}}/businesses/{{businessId}}/assistants/{{assistantId}}/preview"
+          }
+        },
+        {
+          "name": "Delete assistant",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/assistants/{{assistantId}}"
+          }
+        }
+      ]
+    },
+    {
       "name": "Public widget (no login)",
       "item": [
+        {
+          "name": "Widget config",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/public/{{widgetKey}}/config"
+          }
+        },
+        {
+          "name": "Start conversation (saves conversationId, visitorToken)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "const c = pm.response.json();",
+                  "pm.collectionVariables.set('conversationId', c.conversation_id);",
+                  "pm.collectionVariables.set('visitorToken', c.visitor_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"visitor_name\": \"Ali\"\n}"
+            },
+            "url": "{{baseUrl}}/public/{{widgetKey}}/conversations"
+          }
+        },
+        {
+          "name": "Send message (AI reply, may use tools)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Visitor-Token",
+                "value": "{{visitorToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"What times are free for a cleaning tomorrow?\"\n}"
+            },
+            "url": "{{baseUrl}}/public/{{widgetKey}}/conversations/{{conversationId}}/messages"
+          }
+        },
+        {
+          "name": "Book through chat (after choosing a time)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Visitor-Token",
+                "value": "{{visitorToken}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"The first one please. I am Ali, 0300 1234567.\"\n}"
+            },
+            "url": "{{baseUrl}}/public/{{widgetKey}}/conversations/{{conversationId}}/messages"
+          }
+        },
+        {
+          "name": "Poll messages (?after=ISO)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/public/{{widgetKey}}/conversations/{{conversationId}}/messages",
+            "header": [
+              {
+                "key": "X-Visitor-Token",
+                "value": "{{visitorToken}}"
+              }
+            ]
+          }
+        },
         {
           "name": "Static map image",
           "request": {
