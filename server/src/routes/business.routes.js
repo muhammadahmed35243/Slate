@@ -11,6 +11,7 @@ import {
   importSchema,
 } from '../validators/business.validator.js';
 import * as business from '../controllers/business.controller.js';
+import * as overview from '../controllers/overview.controller.js';
 
 const router = Router();
 
@@ -32,6 +33,9 @@ router.patch(
   asyncHandler(business.update),
 );
 router.delete('/:businessId', member, requireRole('owner'), asyncHandler(business.remove));
+
+// Overview dashboard (all roles)
+router.get('/:businessId/overview', member, asyncHandler(overview.overview));
 
 // Module routers nested under a business get mounted here, e.g.:
 // router.use('/:businessId/faqs', member, faqRoutes);   (use Router({ mergeParams: true }))

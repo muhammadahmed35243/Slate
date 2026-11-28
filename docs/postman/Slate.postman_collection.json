@@ -1,0 +1,215 @@
+{
+  "info": {
+    "name": "Slate API",
+    "description": "Slate backend (Express + Supabase).\n\n1. Set the collection variables `supabaseUrl`, `anonKey` (publishable key), `email` and `password`. The demo user from `npm run seed -w server` works: demo@sunrisedental.test + SEED_DEMO_PASSWORD from server/.env.\n2. Run **Auth → Log in**. It saves `token` automatically.\n3. Run **Businesses → List my businesses**. It saves `businessId` and `widgetKey` from the first business.\n\nEvery request under Me, Businesses, Maps and Overview sends `Authorization: Bearer {{token}}` (set at collection level).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000/api" },
+    { "key": "supabaseUrl", "value": "https://<project-ref>.supabase.co" },
+    { "key": "anonKey", "value": "sb_publishable_..." },
+    { "key": "email", "value": "demo@sunrisedental.test" },
+    { "key": "password", "value": "" },
+    { "key": "token", "value": "" },
+    { "key": "businessId", "value": "" },
+    { "key": "widgetKey", "value": "" },
+    { "key": "placeId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Health check (API + database)",
+          "request": { "auth": { "type": "noauth" }, "method": "GET", "url": "{{baseUrl}}/health" }
+        }
+      ]
+    },
+    {
+      "name": "Auth (Supabase)",
+      "item": [
+        {
+          "name": "Log in (saves token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('logged in', () => pm.expect(body.access_token).to.be.a('string'));",
+                  "pm.collectionVariables.set('token', body.access_token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "apikey", "value": "{{anonKey}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}" },
+            "url": "{{supabaseUrl}}/auth/v1/token?grant_type=password"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Me",
+      "item": [
+        { "name": "Get my profile + memberships", "request": { "method": "GET", "url": "{{baseUrl}}/me" } },
+        {
+          "name": "Update my profile",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"full_name\": \"Sara Malik\"\n}" },
+            "url": "{{baseUrl}}/me"
+          }
+        },
+        {
+          "name": "Deactivate my account (409 while owning a business)",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/me" }
+        }
+      ]
+    },
+    {
+      "name": "Businesses",
+      "item": [
+        {
+          "name": "List my businesses (saves businessId, widgetKey)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const list = pm.response.json();",
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "if (list.length) {",
+                  "  pm.collectionVariables.set('businessId', list[0].business.id);",
+                  "  pm.collectionVariables.set('widgetKey', list[0].business.widget_key);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/businesses" }
+        },
+        {
+          "name": "Create business",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "const b = pm.response.json();",
+                  "pm.collectionVariables.set('businessId', b.id);",
+                  "pm.collectionVariables.set('widgetKey', b.widget_key);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Glow Salon\",\n  \"category\": \"Salon\",\n  \"phone\": \"+92 51 1112223\",\n  \"timezone\": \"Asia/Karachi\",\n  \"hours\": {\n    \"mon\": [[\"10:00\", \"19:00\"]],\n    \"sat\": [[\"11:00\", \"16:00\"]]\n  }\n}"
+            },
+            "url": "{{baseUrl}}/businesses"
+          }
+        },
+        { "name": "Get business", "request": { "method": "GET", "url": "{{baseUrl}}/businesses/{{businessId}}" } },
+        {
+          "name": "Update business (owner)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"+92 51 2345678\",\n  \"hours\": {\n    \"mon\": [[\"09:00\", \"13:00\"], [\"14:00\", \"18:00\"]]\n  }\n}"
+            },
+            "url": "{{baseUrl}}/businesses/{{businessId}}"
+          }
+        },
+        {
+          "name": "Archive business (owner)",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/businesses/{{businessId}}" }
+        },
+        {
+          "name": "Import from website (Firecrawl preview)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"url\": \"https://example.com\"\n}" },
+            "url": "{{baseUrl}}/businesses/import"
+          }
+        },
+        {
+          "name": "Overview dashboard",
+          "request": { "method": "GET", "url": "{{baseUrl}}/businesses/{{businessId}}/overview" }
+        }
+      ]
+    },
+    {
+      "name": "Maps",
+      "item": [
+        {
+          "name": "Address autocomplete (saves placeId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const list = pm.response.json();",
+                  "if (list.length) pm.collectionVariables.set('placeId', list[0].place_id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/maps/autocomplete?q=F-7 Markaz Islamabad",
+              "host": ["{{baseUrl}}"],
+              "path": ["maps", "autocomplete"],
+              "query": [{ "key": "q", "value": "F-7 Markaz Islamabad" }]
+            }
+          }
+        },
+        { "name": "Place details (address + lat/lng)", "request": { "method": "GET", "url": "{{baseUrl}}/maps/place/{{placeId}}" } }
+      ]
+    },
+    {
+      "name": "Public widget (no login)",
+      "item": [
+        {
+          "name": "Static map image",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/public/{{widgetKey}}/map?w=400&h=200",
+              "host": ["{{baseUrl}}"],
+              "path": ["public", "{{widgetKey}}", "map"],
+              "query": [
+                { "key": "w", "value": "400" },
+                { "key": "h", "value": "200" }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
