@@ -1,6 +1,7 @@
 import { adminClient } from '../config/supabase.js';
 import { AppError } from '../utils/AppError.js';
 import { listMemberships } from './me.service.js';
+import { logActivity } from './activity.service.js';
 
 // Every function below runs AFTER auth + loadBusiness + requireRole have
 // confirmed access, and every query is pinned to that businessId.
@@ -40,12 +41,7 @@ export async function updateBusiness(businessId, changes, actorId) {
   if (error) throw error;
   if (!data) throw AppError.notFound('Business not found');
 
-  await adminClient.from('activity_log').insert({
-    business_id: businessId,
-    actor_id: actorId,
-    type: 'business.updated',
-    summary: `Business profile updated (${Object.keys(changes).join(', ')})`,
-  });
+  await logActivity(businessId, actorId, 'business.updated', `Business profile updated (${Object.keys(changes).join(', ')})`);
   return data;
 }
 
