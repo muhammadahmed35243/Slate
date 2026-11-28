@@ -8,6 +8,7 @@ import {
   createBusinessSchema,
   updateBusinessSchema,
   businessIdParams,
+  importSchema,
 } from '../validators/business.validator.js';
 import * as business from '../controllers/business.controller.js';
 
@@ -17,6 +18,7 @@ router.use(auth);
 
 router.post('/', validate({ body: createBusinessSchema }), asyncHandler(business.create));
 router.get('/', asyncHandler(business.list));
+router.post('/import', validate({ body: importSchema }), asyncHandler(business.importPreview));
 
 // Everything under /:businessId: valid id → active member → role check
 const member = [validate({ params: businessIdParams }), loadBusiness];
