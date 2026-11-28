@@ -107,17 +107,25 @@ Read: any member. Write: owner or manager.
 | GET | `/maps/autocomplete?q=&sessionToken=` | `q` ≥ 2 chars → `[{ place_id, description, main_text, secondary_text }]` |
 | GET | `/maps/place/:placeId?sessionToken=` | `{ place_id, name, address, lat, lng, phone, website_url }` |
 
-## Public widget
-| Method | Path | Notes |
-|---|---|---|
-| GET | `/public/:widgetKey/map?w=&h=` | *public*. PNG map with a marker at the business location (Google key stays server-side) |
+## Public widget (owner: Shahzeb, map: Ahmad)
+*Public*, no login. The business is identified by `widgetKey`. Conversation endpoints need the header `X-Visitor-Token`, which is returned when the conversation starts. Rate limited per IP: 120 reads/min, 20 new chats/hour, 15 messages/min. Over the limit you get **429 `RATE_LIMITED`**.
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| GET | `/public/:widgetKey/config` | none | `{ online, business: { name, category, logo_url, address, phone, hours, timezone, has_map }, assistant: { name, avatar_url, greeting } \| null, services: [{ id, name, price, duration_minutes }] }`. `online: false` when there's no active assistant |
+| GET | `/public/:widgetKey/map?w=&h=` | none | PNG map with a marker at the business location (Google key stays server-side) |
+| POST | `/public/:widgetKey/conversations` | `{ visitor_name?, visitor_contact? }` | Starts a chat and stores the greeting. Returns `{ conversation_id, visitor_token, messages: [greeting] }`. **409 `ASSISTANT_OFFLINE`** if there's no active assistant. **403 `PLAN_LIMIT`** once the monthly chats are used up (Free 50, Starter 150, Growth 500, Pro unlimited). **201** |
+| POST | `/public/:widgetKey/conversations/:conversationId/messages` | `{ content }` | Stores the visitor message and an AI reply with `response_ms`. Returns `{ messages: [visitorMessage, reply] }`. If OpenAI fails, a polite fallback reply is stored instead of returning an error. Reopens a resolved conversation |
+| GET | `/public/:widgetKey/conversations/:conversationId/messages?after=ISO` | none | `{ status, messages }`. Poll with `after` = the last `created_at` you have, to pick up staff replies |
+
+A wrong token gives **403**. A missing token gives **401**. A conversation that belongs to another widget gives **404**.
 
 ---
 
 ## Still to be added by module owners
 | Module | Owner |
 |---|---|
-| Chat (OpenAI tool calling), public widget config/conversations/messages | Shahzeb |
+| Chat tool calling (capture lead, slots, booking) | Shahzeb |
 | Conversations, Leads, Appointments, slots, public booking | Sajjad |
 | Team & invites, Billing + Stripe webhook, Vapi webhook, RLS | Soban |
 
