@@ -101,6 +101,11 @@ Read: any member. Write: owner or manager.
 | POST | `/businesses/:businessId/assistants/:assistantId/avatar` | multipart, field `file` | PNG, JPEG or WebP, max 2 MB, stored in the Supabase Storage `avatars` bucket (public URL) |
 | POST | `/businesses/:businessId/assistants/:assistantId/preview` | `{ message, history?: [{role, content}] (max 20), draft?: { name?, tone?, greeting_message? } }` | Live preview for the Assistant Builder, using the same prompt as the real widget. `draft` previews unsaved edits. **Nothing is stored.** Returns `{ reply, greeting, response_ms, model }` |
 
+**How changes reach the widget and the chat:**
+- The widget uses the business's first **active** assistant. With `is_active: false` (and no other active one), `GET /public/:widgetKey/config` returns `online: false`, and starting a chat gives **409 `ASSISTANT_OFFLINE`**.
+- The widget and the chat tools only know the FAQs and services **linked** to that assistant. Deleting an FAQ or service unlinks it automatically.
+- Every endpoint above is in the Postman collection (`docs/postman`), under FAQs, Services, Assistants and Public widget.
+
 ## Maps (owner: Ahmad)
 | Method | Path | Notes |
 |---|---|---|
