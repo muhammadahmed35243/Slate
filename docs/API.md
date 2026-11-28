@@ -63,6 +63,30 @@ Roles: `owner` · `manager` · `staff`. Every route under `/businesses/:business
 ```
 "current" is the last 7 days and "previous" is the 7 days before that. `change_pct` is `null` when previous is 0. Chart days use the business's timezone.
 
+## FAQs (owner: Shahzeb)
+Read: any member. Write: owner or manager.
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| GET | `/businesses/:businessId/faqs?search=` | none | `search` matches question or answer |
+| POST | `/businesses/:businessId/faqs` | `{ question, answer }` | **201** |
+| POST | `/businesses/:businessId/faqs/bulk` | `{ items: [{ question, answer }] }` (max 50) | For saving the website-import preview. **201** |
+| GET | `/businesses/:businessId/faqs/:faqId` | none | |
+| PATCH | `/businesses/:businessId/faqs/:faqId` | `{ question?, answer? }` | |
+| DELETE | `/businesses/:businessId/faqs/:faqId` | none | **204** |
+
+## Services (owner: Shahzeb)
+Read: any member. Write: owner or manager.
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| GET | `/businesses/:businessId/services` | none | |
+| POST | `/businesses/:businessId/services` | `{ name, description?, price?, duration_minutes? }` | `duration_minutes` defaults to 30 (5–600). **201** |
+| POST | `/businesses/:businessId/services/bulk` | `{ items: [...] }` (max 50) | **201** |
+| GET | `/businesses/:businessId/services/:serviceId` | none | |
+| PATCH | `/businesses/:businessId/services/:serviceId` | any create field | |
+| DELETE | `/businesses/:businessId/services/:serviceId` | none | Leads and appointments keep their history (their `service_id` becomes null). **204** |
+
 ## Maps (owner: Ahmad)
 | Method | Path | Notes |
 |---|---|---|
@@ -79,7 +103,7 @@ Roles: `owner` · `manager` · `staff`. Every route under `/businesses/:business
 ## Still to be added by module owners
 | Module | Owner |
 |---|---|
-| FAQs, Services, Assistants, chat, public widget config/conversations/messages | Shahzeb |
+| Assistants, chat, public widget config/conversations/messages | Shahzeb |
 | Conversations, Leads, Appointments, slots, public booking | Sajjad |
 | Team & invites, Billing + Stripe webhook, Vapi webhook, RLS | Soban |
 
