@@ -1,0 +1,10 @@
+-- Slate: demo data
+-- The demo needs a real Supabase Auth user (the business owner), which plain SQL
+-- can't create cleanly, so seeding is done by a script instead:
+--
+--     npm run seed -w server
+--
+-- It creates/rebuilds "Sunrise Dental" (owner demo@sunrisedental.test) with
+-- services, FAQs, an assistant, 2 weeks of conversations, leads, appointments
+-- and activity. The demo password is saved to server/.env as SEED_DEMO_PASSWORD.
+-- See server/scripts/seed.js.
