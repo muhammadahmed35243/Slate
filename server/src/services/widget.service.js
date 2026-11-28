@@ -1,8 +1,8 @@
 import { timingSafeEqual } from 'node:crypto';
 import { adminClient } from '../config/supabase.js';
 import { AppError } from '../utils/AppError.js';
-import { chatCompletion } from '../integrations/openai.js';
-import { loadAssistantContext, buildSystemPrompt, greetingFor } from './prompt.service.js';
+import { loadAssistantContext, greetingFor } from './prompt.service.js';
+import { runChat } from './chat.service.js';
 import { logActivity } from './activity.service.js';
 
 // Public widget API: no login. A business is identified by its widget_key, and a
@@ -186,13 +186,13 @@ export async function sendMessage(widgetKey, conversationId, token, content) {
   let responseMs = null;
   try {
     const ctx = await loadAssistantContext(businessId, conversation.assistant_id ?? undefined);
-    const { message, ms } = await chatCompletion({
-      messages: [
-        { role: 'system', content: buildSystemPrompt(ctx) },
-        ...recent.map((m) => ({ role: toOpenAiRole(m.sender), content: m.content })),
-      ],
+    // KAN-25: the assistant can capture leads, check free slots and book appointments.
+    const { text, ms } = await runChat({
+      ctx,
+      conversationId: conversation.id,
+      history: recent.map((m) => ({ role: toOpenAiRole(m.sender), content: m.content })),
     });
-    replyText = message.content?.trim() || FALLBACK_REPLY;
+    replyText = text || FALLBACK_REPLY;
     responseMs = ms;
   } catch (err) {
     // NFR-6: never leave the visitor hanging. Store a safe fallback instead of failing.

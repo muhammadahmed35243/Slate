@@ -7,7 +7,7 @@ import { AppError } from '../utils/AppError.js';
 const TIMEOUT_MS = 15000;
 const URL = 'https://api.openai.com/v1/chat/completions';
 
-export async function chatCompletion({ messages, tools, temperature = 0.4, maxTokens = 300 }) {
+export async function chatCompletion({ messages, tools, toolChoice = 'auto', temperature = 0.4, maxTokens = 300 }) {
   if (!env.OPENAI_API_KEY) {
     throw new AppError('AI replies are not configured', 503, 'SERVICE_UNAVAILABLE');
   }
@@ -23,7 +23,7 @@ export async function chatCompletion({ messages, tools, temperature = 0.4, maxTo
         messages,
         temperature,
         max_tokens: maxTokens,
-        ...(tools?.length && { tools, tool_choice: 'auto', parallel_tool_calls: false }),
+        ...(tools?.length && { tools, tool_choice: toolChoice, parallel_tool_calls: false }),
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
