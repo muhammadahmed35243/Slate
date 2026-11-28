@@ -8,6 +8,7 @@ import {
   updateAssistantSchema,
   linksSchema,
   assistantIdParams,
+  previewSchema,
 } from '../validators/assistant.validator.js';
 import * as assistant from '../controllers/assistant.controller.js';
 
@@ -24,5 +25,6 @@ router.patch('/:assistantId', editors, byId, validate({ body: updateAssistantSch
 router.delete('/:assistantId', editors, byId, asyncHandler(assistant.remove));
 router.put('/:assistantId/links', editors, byId, validate({ body: linksSchema }), asyncHandler(assistant.setLinks));
 router.post('/:assistantId/avatar', editors, byId, uploadImage, asyncHandler(assistant.setAvatar));
+router.post('/:assistantId/preview', editors, byId, validate({ body: previewSchema }), asyncHandler(assistant.preview));
 
 export default router;

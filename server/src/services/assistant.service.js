@@ -2,6 +2,8 @@ import { adminClient } from '../config/supabase.js';
 import { AppError } from '../utils/AppError.js';
 import { uploadPublicImage, removePublicImage } from '../utils/storage.js';
 import { logActivity } from './activity.service.js';
+import { loadAssistantContext, buildSystemPrompt, greetingFor } from './prompt.service.js';
+import { chatCompletion } from '../integrations/openai.js';
 
 // All queries are pinned to businessId, which loadBusiness already verified.
 
@@ -146,4 +148,23 @@ export async function setAvatar(businessId, assistantId, file) {
   must(await adminClient.from('assistants').update({ avatar_url: url }).eq('id', assistantId).eq('business_id', businessId));
   await removePublicImage('avatars', current.avatar_url).catch(() => {});
   return getAssistant(businessId, assistantId);
+}
+
+// Live preview for the Assistant Builder (KAN-24): same prompt as the real widget,
+// but nothing is stored (no conversation, no lead, no usage counted).
+export async function previewAssistant(businessId, assistantId, { message, history, draft }) {
+  const ctx = await loadAssistantContext(businessId, assistantId);
+  const assistant = { ...ctx.assistant, ...draft };
+  const system = buildSystemPrompt({ business: ctx.business, assistant });
+
+  const { message: reply, ms, model } = await chatCompletion({
+    messages: [{ role: 'system', content: system }, ...history, { role: 'user', content: message }],
+  });
+
+  return {
+    reply: reply.content?.trim() || "Sorry, I didn't catch that. Could you rephrase?",
+    greeting: greetingFor(assistant, ctx.business),
+    response_ms: ms,
+    model,
+  };
 }

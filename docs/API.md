@@ -99,6 +99,7 @@ Read: any member. Write: owner or manager.
 | DELETE | `/businesses/:businessId/assistants/:assistantId` | none | Also deletes the avatar file. **204** |
 | PUT | `/businesses/:businessId/assistants/:assistantId/links` | `{ faqIds?: [], serviceIds?: [] }` | **Replaces** the linked set for whichever lists you send (`[]` unlinks all). Ids must belong to this business, otherwise **400** |
 | POST | `/businesses/:businessId/assistants/:assistantId/avatar` | multipart, field `file` | PNG, JPEG or WebP, max 2 MB, stored in the Supabase Storage `avatars` bucket (public URL) |
+| POST | `/businesses/:businessId/assistants/:assistantId/preview` | `{ message, history?: [{role, content}] (max 20), draft?: { name?, tone?, greeting_message? } }` | Live preview for the Assistant Builder, using the same prompt as the real widget. `draft` previews unsaved edits. **Nothing is stored.** Returns `{ reply, greeting, response_ms, model }` |
 
 ## Maps (owner: Ahmad)
 | Method | Path | Notes |
@@ -116,7 +117,7 @@ Read: any member. Write: owner or manager.
 ## Still to be added by module owners
 | Module | Owner |
 |---|---|
-| Chat (OpenAI), assistant preview, public widget config/conversations/messages | Shahzeb |
+| Chat (OpenAI tool calling), public widget config/conversations/messages | Shahzeb |
 | Conversations, Leads, Appointments, slots, public booking | Sajjad |
 | Team & invites, Billing + Stripe webhook, Vapi webhook, RLS | Soban |
 
