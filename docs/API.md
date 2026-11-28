@@ -87,6 +87,19 @@ Read: any member. Write: owner or manager.
 | PATCH | `/businesses/:businessId/services/:serviceId` | any create field | |
 | DELETE | `/businesses/:businessId/services/:serviceId` | none | Leads and appointments keep their history (their `service_id` becomes null). **204** |
 
+## Assistants (owner: Shahzeb)
+Read: any member. Write: owner or manager.
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| GET | `/businesses/:businessId/assistants` | none | Each item includes `faq_count` and `service_count` |
+| POST | `/businesses/:businessId/assistants` | `{ name, tone?, greeting_message?, is_active? }` | `tone`: `friendly` (default), `professional`, `casual` or `formal`. Plan limit: Free/Starter/Growth allow 1, Pro allows 3. Over the limit you get **403 `PLAN_LIMIT`** with `details: { limit, used, plan }`. **201** |
+| GET | `/businesses/:businessId/assistants/:assistantId` | none | Includes linked `faqs[]` and `services[]` |
+| PATCH | `/businesses/:businessId/assistants/:assistantId` | any create field | |
+| DELETE | `/businesses/:businessId/assistants/:assistantId` | none | Also deletes the avatar file. **204** |
+| PUT | `/businesses/:businessId/assistants/:assistantId/links` | `{ faqIds?: [], serviceIds?: [] }` | **Replaces** the linked set for whichever lists you send (`[]` unlinks all). Ids must belong to this business, otherwise **400** |
+| POST | `/businesses/:businessId/assistants/:assistantId/avatar` | multipart, field `file` | PNG, JPEG or WebP, max 2 MB, stored in the Supabase Storage `avatars` bucket (public URL) |
+
 ## Maps (owner: Ahmad)
 | Method | Path | Notes |
 |---|---|---|
@@ -103,7 +116,7 @@ Read: any member. Write: owner or manager.
 ## Still to be added by module owners
 | Module | Owner |
 |---|---|
-| Assistants, chat, public widget config/conversations/messages | Shahzeb |
+| Chat (OpenAI), assistant preview, public widget config/conversations/messages | Shahzeb |
 | Conversations, Leads, Appointments, slots, public booking | Sajjad |
 | Team & invites, Billing + Stripe webhook, Vapi webhook, RLS | Soban |
 
