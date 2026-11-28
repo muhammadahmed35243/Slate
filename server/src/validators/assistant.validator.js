@@ -27,3 +27,16 @@ export const linksSchema = z
   .refine((d) => d.faqIds || d.serviceIds, { message: 'Send faqIds and/or serviceIds' });
 
 export const assistantIdParams = z.object({ assistantId: z.string().uuid('Invalid assistant id') });
+
+// POST /assistants/:id/preview: test the assistant without saving anything.
+// "draft" lets the builder preview unsaved edits to name / tone / greeting.
+export const previewSchema = z
+  .object({
+    message: z.string().trim().min(1).max(1000),
+    history: z
+      .array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().trim().min(1).max(2000) }).strict())
+      .max(20)
+      .default([]),
+    draft: z.object(assistant).partial().strict().optional(),
+  })
+  .strict();

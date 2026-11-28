@@ -38,3 +38,8 @@ export const setLinks = async (req, res) => {
 export const setAvatar = async (req, res) => {
   res.json(await assistantService.setAvatar(bid(req), aid(req), req.file));
 };
+
+// POST /businesses/:businessId/assistants/:assistantId/preview  { message, history?, draft? }
+export const preview = async (req, res) => {
+  res.json(await assistantService.previewAssistant(bid(req), aid(req), req.valid.body));
+};
