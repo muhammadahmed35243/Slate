@@ -1,4 +1,5 @@
 import * as businessService from '../services/business.service.js';
+import { importFromWebsite } from '../services/import.service.js';
 
 // POST /api/businesses
 export const create = async (req, res) => {
@@ -25,4 +26,9 @@ export const update = async (req, res) => {
 export const remove = async (req, res) => {
   await businessService.archiveBusiness(req.business.id);
   res.status(204).end();
+};
+
+// POST /api/businesses/import: Firecrawl preview, nothing saved
+export const importPreview = async (req, res) => {
+  res.json(await importFromWebsite(req.valid.body.url));
 };

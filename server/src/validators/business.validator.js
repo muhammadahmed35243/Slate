@@ -35,3 +35,21 @@ export const updateBusinessSchema = z
   .refine((d) => Object.keys(d).length > 0, { message: 'Nothing to update' });
 
 export const businessIdParams = z.object({ businessId: z.string().uuid('Invalid business id') });
+
+export const importSchema = z
+  .object({
+    url: z
+      .string()
+      .trim()
+      .url('Enter a full website address, e.g. https://example.com')
+      .refine((u) => /^https?:\/\//i.test(u), 'Only http(s) websites are supported')
+      .refine((u) => {
+        try {
+          const host = new URL(u).hostname;
+          return !/^(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.)/i.test(host) && host.includes('.');
+        } catch {
+          return false;
+        }
+      }, 'Enter a public website address'),
+  })
+  .strict();
