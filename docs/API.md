@@ -146,6 +146,7 @@ View, resolve, notes: any member. Delete: owner or manager.
 | GET | `/businesses/:businessId/conversations?channel&status&from&to&search&limit&offset` | none | Newest activity first. `channel`: `chat`/`voice`. `status`: `open`/`resolved`. `from`/`to` filter `started_at` (ISO date). `search` matches visitor name, contact **or message text**. `limit` 1–100 (default 50). Returns `{ items, total, limit, offset }`. Each item has `assistant` and a `last_message` preview |
 | GET | `/businesses/:businessId/conversations/:conversationId` | none | Conversation, full `messages[]` (oldest first; staff replies include `staff`), and the linked `lead` or `null` |
 | PATCH | `/businesses/:businessId/conversations/:conversationId` | `{ status?, notes? }` | Resolve / reopen, or edit internal notes (`null` clears them). Logs `conversation.resolved` / `conversation.reopened` |
+| POST | `/businesses/:businessId/conversations/:conversationId/messages` | `{ content }` (1–2000 chars) | **Staff reply**, any member. Stored as `sender: 'staff'` with the replying user. The visitor's widget picks it up by polling `GET /public/:widgetKey/conversations/:id/messages?after=`. A **New** lead on this conversation becomes **Contacted**. Voice conversations give **409 `CHANNEL_NOT_SUPPORTED`**. **201** with the message |
 | DELETE | `/businesses/:businessId/conversations/:conversationId` | none | Deletes the messages too. A linked lead is kept, with `conversation_id` set to `null`. **204** |
 
 ---

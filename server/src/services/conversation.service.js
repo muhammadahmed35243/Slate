@@ -1,6 +1,7 @@
 import { adminClient } from '../config/supabase.js';
 import { AppError } from '../utils/AppError.js';
 import { logActivity } from './activity.service.js';
+import { canTransition } from '../utils/leadStateMachine.js';
 
 // Conversations inbox (mockup 06). All queries are pinned to businessId,
 // which loadBusiness already verified for the logged-in member.
@@ -145,4 +146,41 @@ export async function deleteConversation(businessId, conversationId, actorId) {
   );
   if (!deleted) throw AppError.notFound('Conversation not found');
   await logActivity(businessId, actorId, 'conversation.deleted', `Conversation${deleted.visitor_name ? ` with ${deleted.visitor_name}` : ''} deleted`);
+}
+
+// POST /businesses/:bid/conversations/:cid/messages  { content }  (KAN-30)
+// A team member answers the visitor. The widget picks it up by polling
+// GET /public/:widgetKey/conversations/:cid/messages?after=…
+// Replying counts as "team member reaches out" (D2 Fig. 14): a New lead becomes Contacted.
+export async function replyAsStaff(businessId, conversationId, content, staffUserId) {
+  const conversation = must(
+    await adminClient
+      .from('conversations')
+      .select('id, channel, visitor_name')
+      .eq('business_id', businessId)
+      .eq('id', conversationId)
+      .maybeSingle(),
+  );
+  if (!conversation) throw AppError.notFound('Conversation not found');
+  if (conversation.channel !== 'chat') {
+    throw new AppError('Voice calls are transcripts only and cannot be replied to', 409, 'CHANNEL_NOT_SUPPORTED');
+  }
+
+  const message = must(
+    await adminClient
+      .from('messages')
+      .insert({ conversation_id: conversationId, business_id: businessId, sender: 'staff', staff_user_id: staffUserId, content })
+      .select(MESSAGE_FIELDS)
+      .single(),
+  );
+
+  const lead = must(
+    await adminClient.from('leads').select('id, status').eq('business_id', businessId).eq('conversation_id', conversationId).maybeSingle(),
+  );
+  if (lead && canTransition(lead.status, 'contacted')) {
+    must(await adminClient.from('leads').update({ status: 'contacted' }).eq('id', lead.id).eq('status', lead.status));
+  }
+
+  await logActivity(businessId, staffUserId, 'conversation.replied', `Replied to ${conversation.visitor_name ?? 'a visitor'}`);
+  return message;
 }
