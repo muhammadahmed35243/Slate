@@ -2,6 +2,7 @@ import { adminClient } from '../config/supabase.js';
 import { AppError } from '../utils/AppError.js';
 import { loadAssistantContext, greetingFor } from './prompt.service.js';
 import { runChat } from './chat.service.js';
+import { widgetVoice } from './voice.service.js';
 import { listSlots, getFreeSlots, bookAppointment } from './booking.service.js';
 import { upsertConversationLead } from './lead.service.js';
 import { localDate } from '../utils/slots.js';
@@ -57,6 +58,7 @@ export async function getConfig(widget) {
       duration_minutes,
     })),
     online: Boolean(ctx),
+    voice: widgetVoice(ctx?.assistant), // Call button (KAN-42)
   };
 }
 
