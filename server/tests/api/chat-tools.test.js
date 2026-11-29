@@ -13,7 +13,8 @@ jest.unstable_mockModule('../../src/integrations/openai.js', () => ({ chatComple
 const { default: request } = await import('supertest');
 const { default: app } = await import('../../src/app.js');
 const { adminClient } = await import('../../src/config/supabase.js');
-const { executeTool, runChat, localDate } = await import('../../src/services/chat.service.js');
+const { executeTool, runChat } = await import('../../src/services/chat.service.js');
+const { localDate } = await import('../../src/utils/slots.js');
 const { loadAssistantContext } = await import('../../src/services/prompt.service.js');
 const { createTestUser, deleteTestUser } = await import('../helpers/users.js');
 
