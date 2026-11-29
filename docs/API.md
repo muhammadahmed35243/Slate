@@ -202,6 +202,13 @@ View, book, reschedule, cancel, complete: any member. Delete: owner or manager. 
 
 ---
 
+## Plans, Stripe and Vapi setup (owner: Soban)
+- **Plans** live in `server/src/config/plans.js`. It's the one table for prices and limits (Free 50 chats/1 assistant/2 seats, Starter $19 150/1/2, Growth $49 500/1/5, Pro $99 unlimited/3/unlimited) and the Stripe price ids.
+- **Stripe** (`integrations/stripe.js`) runs in **test mode only** outside production: the server refuses to start with an `sk_live_` key. Create the three prices once with `npm run stripe:setup -w server -- --write`. It's idempotent (prices are found by `lookup_key`) and writes `STRIPE_PRICE_*` into `server/.env`. Test card: `4242 4242 4242 4242`.
+- **Vapi** (`integrations/vapi.js`) uses the **private** `VAPI_API_KEY` on the server only. The browser gets `VAPI_PUBLIC_KEY`. Each Slate assistant maps to a Vapi assistant with the same system prompt as chat. Webhooks reach `PUBLIC_API_URL/webhooks/vapi` with the `x-vapi-secret` header.
+
+---
+
 ## Still to be added by module owners
 | Module | Owner |
 |---|---|

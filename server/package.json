@@ -9,7 +9,8 @@
     "start": "node src/server.js",
     "test": "node --experimental-vm-modules ../node_modules/jest/bin/jest.js --runInBand",
     "db:check": "node scripts/db-check.js",
-    "seed": "node scripts/seed.js"
+    "seed": "node scripts/seed.js",
+    "stripe:setup": "node scripts/stripe-setup.js"
   },
   "jest": {
     "testEnvironment": "node",
@@ -26,6 +27,7 @@
     "morgan": "^1.12.1",
     "multer": "^2.5.0",
     "node-cron": "^3.0.3",
+    "stripe": "^17.7.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
