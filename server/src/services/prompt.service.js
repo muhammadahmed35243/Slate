@@ -111,7 +111,7 @@ export async function loadAssistantContext(businessId, assistantId) {
   let q = adminClient
     .from('assistants')
     .select(
-      'id, name, tone, greeting_message, avatar_url, is_active, faqs:assistant_faqs(faq:faqs(id, question, answer)), services:assistant_services(service:services(id, name, description, price, duration_minutes))',
+      'id, name, tone, greeting_message, avatar_url, is_active, vapi_assistant_id, faqs:assistant_faqs(faq:faqs(id, question, answer)), services:assistant_services(service:services(id, name, description, price, duration_minutes))',
     )
     .eq('business_id', businessId);
   q = assistantId ? q.eq('id', assistantId) : q.eq('is_active', true).order('created_at').limit(1);

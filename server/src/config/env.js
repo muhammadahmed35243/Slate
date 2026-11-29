@@ -18,6 +18,8 @@ const schema = z.object({
   VAPI_API_KEY: z.string().optional(),
   VAPI_PUBLIC_KEY: z.string().optional(),
   VAPI_WEBHOOK_SECRET: z.string().optional(),
+  // Sync the Vapi assistant automatically when an assistant is saved (never under tests).
+  VAPI_AUTO_SYNC: z.enum(['true', 'false']).default('true'),
   // Public https URL of this API (e.g. an ngrok or Render URL), so Vapi/Stripe can reach webhooks.
   PUBLIC_API_URL: z.string().url().optional(),
   FIRECRAWL_API_KEY: z.string().optional(),

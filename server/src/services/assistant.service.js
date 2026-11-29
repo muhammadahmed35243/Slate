@@ -4,6 +4,7 @@ import { uploadPublicImage, removePublicImage } from '../utils/storage.js';
 import { logActivity } from './activity.service.js';
 import { loadAssistantContext, buildSystemPrompt, greetingFor } from './prompt.service.js';
 import { chatCompletion } from '../integrations/openai.js';
+import { removeVoiceAssistant } from './voice.service.js';
 
 // All queries are pinned to businessId, which loadBusiness already verified.
 
@@ -78,11 +79,12 @@ export async function deleteAssistant(businessId, assistantId, actorId) {
       .delete()
       .eq('business_id', businessId)
       .eq('id', assistantId)
-      .select('name, avatar_url')
+      .select('name, avatar_url, vapi_assistant_id')
       .maybeSingle(),
   );
   if (!data) throw AppError.notFound('Assistant not found');
   await removePublicImage('avatars', data.avatar_url).catch(() => {});
+  await removeVoiceAssistant(data.vapi_assistant_id); // best effort (KAN-42)
   await logActivity(businessId, actorId, 'assistant.deleted', `Assistant "${data.name}" deleted`);
 }
 

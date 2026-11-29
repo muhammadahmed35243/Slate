@@ -228,6 +228,18 @@ Owner only (role matrix). Stripe is the source of truth for paid plans, and the 
 
 **Local testing:** `stripe listen --forward-to localhost:5000/api/webhooks/stripe` prints a `whsec_...` value to put in `STRIPE_WEBHOOK_SECRET`. Pay with test card `4242 4242 4242 4242`.
 
+## Voice / Vapi (owner: Soban)
+Each **active** Slate assistant has a matching Vapi assistant built from the **same system prompt as chat**. It is adjusted for voice: no fixed date, short spoken sentences, and it takes name, number and preferred time instead of booking directly.
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| POST | `/businesses/:businessId/assistants/:assistantId/voice` | none | Owner/manager. Creates or updates the Vapi assistant now. For an **inactive** assistant it removes the Vapi one. Returns `{ vapi_assistant_id }` (or `null`). **503** if Vapi isn't configured |
+| POST | `/api/webhooks/vapi` | Vapi server message | `x-vapi-secret` must equal `VAPI_WEBHOOK_SECRET` (missing or wrong → **401**). An **end-of-call-report** becomes a `voice` conversation: transcript as messages (system lines skipped, or the raw transcript as one message), `notes` = Vapi's summary, `visitor_contact` = caller number. A **lead** is created when a number is known. Retries are stored once (by `vapi_call_id`). Other message types are acknowledged and ignored |
+
+- **Automatic sync:** creating, updating or re-linking an assistant syncs it in the background (`VAPI_AUTO_SYNC=true`, never during tests). Deleting an assistant deletes its Vapi assistant. After editing FAQs or services, call the sync endpoint (or save the assistant) so voice uses the new content.
+- **Widget:** `GET /public/:widgetKey/config` now includes `voice: { enabled, public_key, assistant_id }` for the Call button (`@vapi-ai/web`, frontend KAN-65). Only the **public** key is ever sent to browsers.
+- **Webhooks need a public URL:** set `PUBLIC_API_URL` (e.g. an ngrok URL in development, the Render URL in production) and re-sync. Without it, calls work but aren't saved as conversations.
+
 ## Plans, Stripe and Vapi setup (owner: Soban)
 - **Plans** live in `server/src/config/plans.js`. It's the one table for prices and limits (Free 50 chats/1 assistant/2 seats, Starter $19 150/1/2, Growth $49 500/1/5, Pro $99 unlimited/3/unlimited) and the Stripe price ids.
 - **Stripe** (`integrations/stripe.js`) runs in **test mode only** outside production: the server refuses to start with an `sk_live_` key. Create the three prices once with `npm run stripe:setup -w server -- --write`. It's idempotent (prices are found by `lookup_key`) and writes `STRIPE_PRICE_*` into `server/.env`. Test card: `4242 4242 4242 4242`.
@@ -240,6 +252,6 @@ Owner only (role matrix). Stripe is the source of truth for paid plans, and the 
 ## Still to be added by module owners
 | Module | Owner |
 |---|---|
-| Vapi webhook, RLS | Soban |
+| RLS | Soban |
 
 Each owner adds their own section here in the same format.
