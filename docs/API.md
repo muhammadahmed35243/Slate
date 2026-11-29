@@ -162,7 +162,28 @@ Status follows **D2 Fig. 14** (`utils/leadStateMachine.js`): `new → contacted 
 | PATCH | `/businesses/:businessId/leads/:leadId` | `{ status?, name?, contact?, service_id?, notes? }` | Status changes are checked against the diagram. If someone else moved the lead at the same moment you get **409 `STALE_LEAD`**. Logs `lead.<status>` |
 | DELETE | `/businesses/:businessId/leads/:leadId` | none | Appointments are kept (their `lead_id` becomes `null`). **204** |
 
-Automatic moves: a staff reply in Conversations turns a **new** lead into **contacted**. A booking made in the widget chat makes the lead **won**.
+Automatic moves: a staff reply in Conversations turns a **new** lead into **contacted**. Booking an appointment for a lead (staff or widget chat) makes it **won**.
+
+## Appointments (owner: Sajjad)
+View, book, reschedule, cancel, complete: any member. Delete: owner or manager. One booking engine (`services/booking.service.js`) serves this API, the chat tools and the public slot picker.
+
+**Booking rules (NFR-6, no double booking):**
+- Times are in the business's `timezone`.
+- Dates run from today up to 60 days ahead (**400 `DATE_IN_PAST`** / **`DATE_TOO_FAR`**).
+- Staff can book any future time that doesn't overlap another scheduled appointment, even outside opening hours. Visitors can only book a computed free slot.
+- Any overlap gives **409 `SLOT_UNAVAILABLE`**. If two people book the same time at the same moment, the database unique index lets one through and the other gets **409 `SLOT_TAKEN`**.
+- Cancelled appointments free their time.
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| GET | `/businesses/:businessId/appointments?from&to&status&lead_id&limit` | none | Ordered by time. Each includes `service` and `lead` |
+| GET | `/businesses/:businessId/appointments/slots?serviceId&date` | none | `date` = `YYYY-MM-DD` (business local). Returns `{ date, service, slots: [{ start (ISO), time }] }`: opening hours in 30-minute steps where the whole service fits, minus overlaps and past times |
+| POST | `/businesses/:businessId/appointments` | `{ service_id, scheduled_at (ISO), lead_id? }` | Books it. A linked lead becomes **won**. **201** |
+| GET | `/businesses/:businessId/appointments/:appointmentId` | none | |
+| PATCH | `/businesses/:businessId/appointments/:appointmentId` | `{ scheduled_at?, service_id? }` | Reschedule (scheduled only, else **409 `NOT_SCHEDULED`**). Same overlap rules, ignoring itself |
+| POST | `/businesses/:businessId/appointments/:appointmentId/cancel` | none | `scheduled → cancelled` |
+| POST | `/businesses/:businessId/appointments/:appointmentId/complete` | none | `scheduled → completed`, only once it has started (**409 `NOT_STARTED`**) |
+| DELETE | `/businesses/:businessId/appointments/:appointmentId` | none | **204** |
 
 ---
 

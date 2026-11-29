@@ -1,9 +1,7 @@
-import { adminClient } from '../config/supabase.js';
 import { chatCompletion } from '../integrations/openai.js';
 import { buildSystemPrompt } from './prompt.service.js';
-import { logActivity } from './activity.service.js';
-import { computeSlots, zonedTimeToUtc, localDate, formatTime as localTime, formatDay as localDayLabel, isDateStr, dayWindow } from '../utils/slots.js';
-import { pathTo } from '../utils/leadStateMachine.js';
+import { zonedTimeToUtc, localDate, formatTime as localTime, formatDay as localDayLabel } from '../utils/slots.js';
+import { getFreeSlots, assertBookableDate, bookAppointment } from './booking.service.js';
 import { upsertConversationLead } from './lead.service.js';
 
 // Widget chat engine: OpenAI with tool calling, so the assistant can
@@ -14,16 +12,11 @@ import { upsertConversationLead } from './lead.service.js';
 // and explain the problem to the visitor in plain words.
 //
 // Slot maths: utils/slots.js (KAN-28). Lead status rules: utils/leadStateMachine.js.
-// Leads: lead.service (KAN-31). TODO(KAN-32): booking writes move to booking.service.
+// Leads: lead.service (KAN-31). Slots and booking rules: booking.service (KAN-32),
+// the same engine the staff Appointments API and the public slot picker use.
 
 const MAX_TOOL_ROUNDS = 3;
-const MAX_DAYS_AHEAD = 60;
 const MAX_SLOTS_RETURNED = 12;
-
-const must = ({ data, error }) => {
-  if (error) throw error;
-  return data;
-};
 
 // ───────────── data access used by the tools ─────────────
 
@@ -41,35 +34,20 @@ function findService(assistant, wanted) {
 
 const serviceList = (assistant) => (assistant.services ?? []).map((s) => s.name);
 
-async function freeSlots(business, service, date) {
-  const tz = business.timezone || 'UTC';
-  const { from, to } = dayWindow(date, tz);
-  const rows = must(
-    await adminClient
-      .from('appointments')
-      .select('scheduled_at, service:services(duration_minutes)')
-      .eq('business_id', business.id)
-      .eq('status', 'scheduled')
-      .gte('scheduled_at', from.toISOString())
-      .lt('scheduled_at', to.toISOString()),
-  );
-  return computeSlots({
-    hours: business.hours,
-    timeZone: tz,
-    date,
-    durationMinutes: service.duration_minutes ?? 30,
-    booked: rows.map((r) => ({ start: new Date(r.scheduled_at), minutes: r.service?.duration_minutes ?? 30 })),
-  });
-}
+// booking.service throws AppError with codes like DATE_IN_PAST; the model gets them as
+// { error: 'date_in_past', message } so it can explain the problem to the visitor.
+const toToolError = (err) => {
+  if (!err?.code || !err.status || err.status >= 500) throw err;
+  return { error: err.code.toLowerCase(), message: err.message };
+};
 
 function checkDate(date, business) {
-  if (!isDateStr(date)) return { error: 'invalid_date', message: 'Use the date format YYYY-MM-DD.' };
-  const tz = business.timezone || 'UTC';
-  const today = localDate(new Date(), tz);
-  if (date < today) return { error: 'date_in_past', message: `That date has passed. Today is ${today}.` };
-  const limit = localDate(new Date(Date.now() + MAX_DAYS_AHEAD * 86_400_000), tz);
-  if (date > limit) return { error: 'date_too_far', message: `Bookings open up to ${MAX_DAYS_AHEAD} days ahead.` };
-  return null;
+  try {
+    assertBookableDate(date, business);
+    return null;
+  } catch (err) {
+    return toToolError(err);
+  }
 }
 
 const cleanText = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -147,7 +125,7 @@ const handlers = {
     if (bad) return bad;
 
     const tz = business.timezone || 'UTC';
-    const slots = await freeSlots(business, service, args.date);
+    const slots = await getFreeSlots(business, service, args.date);
     return {
       service: service.name,
       duration_minutes: service.duration_minutes ?? 30,
@@ -168,36 +146,25 @@ const handlers = {
 
     const start = new Date(args.start);
     if (Number.isNaN(start.getTime())) return { error: 'invalid_start', message: 'Call get_available_slots and use a "start" value from it.' };
-    const tz = business.timezone || 'UTC';
-    const date = localDate(start, tz);
-    const bad = checkDate(date, business);
-    if (bad) return bad;
 
-    const free = await freeSlots(business, service, date);
+    // Re-check before saving anything, so a refused slot doesn't create or change a lead.
+    const bad = checkDate(localDate(start, business.timezone || 'UTC'), business);
+    if (bad) return bad;
+    const free = await getFreeSlots(business, service, localDate(start, business.timezone || 'UTC'));
     if (!free.some((s) => s.getTime() === start.getTime())) {
       return { error: 'slot_unavailable', message: 'That time is not free. Offer other times from get_available_slots.' };
     }
 
     const { lead } = await upsertConversationLead({ businessId: business.id, conversationId, name, contact, serviceId: service.id });
-    const { data: appt, error } = await adminClient
-      .from('appointments')
-      .insert({ business_id: business.id, lead_id: lead.id, service_id: service.id, scheduled_at: start.toISOString() })
-      .select('id, scheduled_at')
-      .single();
-    if (error?.code === '23505') {
-      // NFR-6: someone else took the slot a moment ago; the unique index stopped the double booking.
-      return { error: 'slot_taken', message: 'That time was just booked by someone else. Offer other times.' };
+    let appt;
+    try {
+      // mode 'visitor': only computed free slots; a race on the unique index → SLOT_TAKEN.
+      // The lead moves to Won (D2 Fig. 14) inside bookAppointment.
+      appt = await bookAppointment({ business, service, start, leadId: lead.id, mode: 'visitor', who: name });
+    } catch (err) {
+      return toToolError(err);
     }
-    if (error) throw error;
-
-    // Booking in the chat = contacted by the assistant + appointment booked → Won (D2 Fig. 14).
-    // A lead that is already final (e.g. Lost) keeps its status; the appointment still counts.
-    if (pathTo(lead.status, 'won')?.length) {
-      await adminClient.from('leads').update({ status: 'won', status_changed_at: new Date().toISOString() }).eq('id', lead.id);
-    }
-    const when = `${localDayLabel(start, tz)} at ${localTime(start, tz)}`;
-    await logActivity(business.id, null, 'appointment.booked', `${name} booked ${service.name} for ${when}`);
-
+    const when = appt.when;
     return { booked: true, appointment_id: appt.id, service: service.name, when };
   },
 };
