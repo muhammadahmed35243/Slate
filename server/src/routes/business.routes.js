@@ -18,6 +18,7 @@ import assistantRoutes from './assistant.routes.js';
 import conversationRoutes from './conversation.routes.js';
 import leadRoutes from './lead.routes.js';
 import appointmentRoutes from './appointment.routes.js';
+import teamRoutes from './team.routes.js';
 
 const router = Router();
 
@@ -50,5 +51,6 @@ router.use('/:businessId/assistants', member, assistantRoutes);
 router.use('/:businessId/conversations', member, conversationRoutes);
 router.use('/:businessId/leads', member, leadRoutes);
 router.use('/:businessId/appointments', member, appointmentRoutes);
+router.use('/:businessId/team', member, teamRoutes);
 
 export default router;
