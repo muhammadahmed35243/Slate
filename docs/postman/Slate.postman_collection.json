@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Slate API",
-    "description": "Slate backend (Express + Supabase).\n\n1. Set the collection variables `supabaseUrl`, `anonKey` (publishable key), `email` and `password`. The demo user from `npm run seed -w server` works: demo@sunrisedental.test + SEED_DEMO_PASSWORD from server/.env.\n2. Run **Auth → Log in**. It saves `token` automatically.\n3. Run **Businesses → List my businesses**. It saves `businessId` and `widgetKey` from the first business.\n\nEvery request under Me, Businesses, Maps, FAQs, Services, Assistants, Conversations, Leads and Appointments sends `Authorization: Bearer {{token}}` (set at collection level).",
+    "description": "Slate backend (Express + Supabase).\n\n1. Set the collection variables `supabaseUrl`, `anonKey` (publishable key), `email` and `password`. The demo user from `npm run seed -w server` works: demo@sunrisedental.test + SEED_DEMO_PASSWORD from server/.env.\n2. Run **Auth → Log in**. It saves `token` automatically.\n3. Run **Businesses → List my businesses**. It saves `businessId` and `widgetKey` from the first business.\n\nEvery request except Health, Auth and Public widget sends `Authorization: Bearer {{token}}` (set at collection level).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -25,7 +25,8 @@
     { "key": "visitorToken", "value": "" },
     { "key": "leadId", "value": "" },
     { "key": "appointmentId", "value": "" },
-    { "key": "slotStart", "value": "" }
+    { "key": "slotStart", "value": "" },
+    { "key": "memberId", "value": "" }
   ],
   "item": [
     {
@@ -780,6 +781,144 @@
           "request": {
             "method": "DELETE",
             "url": "{{baseUrl}}/businesses/{{businessId}}/appointments/{{appointmentId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Team",
+      "item": [
+        {
+          "name": "List team (saves memberId of the first non-owner)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "const m = r.find((x) => x.role !== 'owner');",
+                  "if (m) pm.collectionVariables.set('memberId', m.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/team"
+          }
+        },
+        {
+          "name": "Invite (owner, uses a seat)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"frontdesk@example.com\",\n  \"role\": \"staff\"\n}"
+            },
+            "url": "{{baseUrl}}/businesses/{{businessId}}/team/invite"
+          }
+        },
+        {
+          "name": "Change role",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"manager\"\n}"
+            },
+            "url": "{{baseUrl}}/businesses/{{businessId}}/team/{{memberId}}"
+          }
+        },
+        {
+          "name": "Remove member / cancel invite / leave",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/team/{{memberId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Billing (owner, Stripe test mode)",
+      "item": [
+        {
+          "name": "Billing summary (plan, usage, plans)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/billing"
+          }
+        },
+        {
+          "name": "Checkout (first subscription → Stripe URL; card 4242 4242 4242 4242)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"plan\": \"starter\"\n}"
+            },
+            "url": "{{baseUrl}}/businesses/{{businessId}}/billing/checkout"
+          }
+        },
+        {
+          "name": "Change plan (downgrade rule applies)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"plan\": \"pro\"\n}"
+            },
+            "url": "{{baseUrl}}/businesses/{{businessId}}/billing/change"
+          }
+        },
+        {
+          "name": "Customer portal URL",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/billing/portal"
+          }
+        },
+        {
+          "name": "Cancel at period end",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/billing/cancel"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Voice (Vapi)",
+      "item": [
+        {
+          "name": "Sync assistant to Vapi now",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/assistants/{{assistantId}}/voice"
           }
         }
       ]
