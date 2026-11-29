@@ -2,6 +2,8 @@ import { adminClient } from '../config/supabase.js';
 import { chatCompletion } from '../integrations/openai.js';
 import { buildSystemPrompt } from './prompt.service.js';
 import { logActivity } from './activity.service.js';
+import { computeSlots, zonedTimeToUtc, localDate, formatTime as localTime, formatDay as localDayLabel, isDateStr, dayWindow } from '../utils/slots.js';
+import { pathTo } from '../utils/leadStateMachine.js';
 
 // Widget chat engine: OpenAI with tool calling, so the assistant can
 //   capture_lead         → save the visitor as a lead
@@ -10,82 +12,17 @@ import { logActivity } from './activity.service.js';
 // Tools never throw at the model: they return { error, message } so it can recover
 // and explain the problem to the visitor in plain words.
 //
-// TODO(KAN-28, KAN-31, KAN-32): the slot maths and the lead/booking writes move to
-// utils/slots.js, lead.service and booking.service; these tools will then call them.
+// Slot maths: utils/slots.js (KAN-28). Lead status rules: utils/leadStateMachine.js.
+// TODO(KAN-31, KAN-32): the lead/booking writes move to lead.service and booking.service.
 
 const MAX_TOOL_ROUNDS = 3;
-const SLOT_STEP_MINUTES = 30;
 const MAX_DAYS_AHEAD = 60;
 const MAX_SLOTS_RETURNED = 12;
-const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
 const must = ({ data, error }) => {
   if (error) throw error;
   return data;
 };
-
-// ───────────── time helpers (business timezone aware, no dependencies) ─────────────
-
-// Milliseconds the zone is ahead of UTC at the given instant.
-function tzOffsetMs(date, timeZone) {
-  const p = Object.fromEntries(
-    new Intl.DateTimeFormat('en-US', {
-      timeZone,
-      hourCycle: 'h23',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    })
-      .formatToParts(date)
-      .map(({ type, value }) => [type, value]),
-  );
-  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - date.getTime();
-}
-
-// "2026-12-01" + "09:30" in Asia/Karachi → the UTC instant of that wall-clock time.
-export function zonedTimeToUtc(dateStr, hhmm, timeZone) {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const [h, min] = hhmm.split(':').map(Number);
-  const wall = Date.UTC(y, m - 1, d, h, min);
-  let ts = wall - tzOffsetMs(new Date(wall), timeZone);
-  ts = wall - tzOffsetMs(new Date(ts), timeZone); // second pass settles DST edges
-  return new Date(ts);
-}
-
-// The calendar date ("YYYY-MM-DD") of an instant, as seen in the business's timezone.
-export const localDate = (date, timeZone) =>
-  new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
-
-const localTime = (date, timeZone) =>
-  new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', minute: '2-digit' }).format(date);
-
-const localDayLabel = (date, timeZone) =>
-  new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'long', month: 'long', day: 'numeric' }).format(date);
-
-const isDateStr = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
-
-// Pure: opening hours + service length − booked appointments → free start times.
-// booked: [{ start: Date, minutes: number }]
-export function computeSlots({ hours = {}, timeZone = 'UTC', date, durationMinutes, booked = [], now = new Date(), step = SLOT_STEP_MINUTES }) {
-  const [y, m, d] = date.split('-').map(Number);
-  const ranges = hours[DAY_KEYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]] ?? [];
-  const durMs = durationMinutes * 60_000;
-  const busy = booked.map((b) => [b.start.getTime(), b.start.getTime() + b.minutes * 60_000]);
-  const slots = [];
-
-  for (const [open, close] of ranges) {
-    const end = zonedTimeToUtc(date, close, timeZone).getTime();
-    for (let t = zonedTimeToUtc(date, open, timeZone).getTime(); t + durMs <= end; t += step * 60_000) {
-      if (t <= now.getTime()) continue;
-      if (busy.some(([bs, be]) => t < be && bs < t + durMs)) continue;
-      slots.push(new Date(t));
-    }
-  }
-  return slots;
-}
 
 // ───────────── data access used by the tools ─────────────
 
@@ -105,17 +42,15 @@ const serviceList = (assistant) => (assistant.services ?? []).map((s) => s.name)
 
 async function freeSlots(business, service, date) {
   const tz = business.timezone || 'UTC';
-  // Appointments that could overlap this local day (±1 day covers any timezone).
-  const from = new Date(zonedTimeToUtc(date, '00:00', tz).getTime() - 24 * 3_600_000).toISOString();
-  const to = new Date(zonedTimeToUtc(date, '00:00', tz).getTime() + 48 * 3_600_000).toISOString();
+  const { from, to } = dayWindow(date, tz);
   const rows = must(
     await adminClient
       .from('appointments')
       .select('scheduled_at, service:services(duration_minutes)')
       .eq('business_id', business.id)
       .eq('status', 'scheduled')
-      .gte('scheduled_at', from)
-      .lt('scheduled_at', to),
+      .gte('scheduled_at', from.toISOString())
+      .lt('scheduled_at', to.toISOString()),
   );
   return computeSlots({
     hours: business.hours,
@@ -287,7 +222,11 @@ const handlers = {
     }
     if (error) throw error;
 
-    await adminClient.from('leads').update({ status: 'won', status_changed_at: new Date().toISOString() }).eq('id', lead.id);
+    // Booking in the chat = contacted by the assistant + appointment booked → Won (D2 Fig. 14).
+    // A lead that is already final (e.g. Lost) keeps its status; the appointment still counts.
+    if (pathTo(lead.status, 'won')?.length) {
+      await adminClient.from('leads').update({ status: 'won', status_changed_at: new Date().toISOString() }).eq('id', lead.id);
+    }
     const when = `${localDayLabel(start, tz)} at ${localTime(start, tz)}`;
     await logActivity(business.id, null, 'appointment.booked', `${name} booked ${service.name} for ${when}`);
 

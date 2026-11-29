@@ -1,7 +1,8 @@
 import { jest } from '@jest/globals';
 import request from 'supertest';
 import app from '../../src/app.js';
-import { executeTool, runChat, localDate } from '../../src/services/chat.service.js';
+import { executeTool, runChat } from '../../src/services/chat.service.js';
+import { localDate } from '../../src/utils/slots.js';
 import { loadAssistantContext } from '../../src/services/prompt.service.js';
 import { createTestUser, deleteTestUser } from '../helpers/users.js';
 
