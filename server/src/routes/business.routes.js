@@ -15,6 +15,7 @@ import * as overview from '../controllers/overview.controller.js';
 import faqRoutes from './faq.routes.js';
 import serviceRoutes from './service.routes.js';
 import assistantRoutes from './assistant.routes.js';
+import conversationRoutes from './conversation.routes.js';
 
 const router = Router();
 
@@ -44,5 +45,6 @@ router.get('/:businessId/overview', member, asyncHandler(overview.overview));
 router.use('/:businessId/faqs', member, faqRoutes);
 router.use('/:businessId/services', member, serviceRoutes);
 router.use('/:businessId/assistants', member, assistantRoutes);
+router.use('/:businessId/conversations', member, conversationRoutes);
 
 export default router;

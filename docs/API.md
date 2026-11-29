@@ -138,6 +138,18 @@ Tools never fail the request. Problems come back to the model as `{ error, messa
 
 ---
 
+## Conversations (owner: Sajjad)
+View, resolve, notes: any member. Delete: owner or manager.
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| GET | `/businesses/:businessId/conversations?channel&status&from&to&search&limit&offset` | none | Newest activity first. `channel`: `chat`/`voice`. `status`: `open`/`resolved`. `from`/`to` filter `started_at` (ISO date). `search` matches visitor name, contact **or message text**. `limit` 1–100 (default 50). Returns `{ items, total, limit, offset }`. Each item has `assistant` and a `last_message` preview |
+| GET | `/businesses/:businessId/conversations/:conversationId` | none | Conversation, full `messages[]` (oldest first; staff replies include `staff`), and the linked `lead` or `null` |
+| PATCH | `/businesses/:businessId/conversations/:conversationId` | `{ status?, notes? }` | Resolve / reopen, or edit internal notes (`null` clears them). Logs `conversation.resolved` / `conversation.reopened` |
+| DELETE | `/businesses/:businessId/conversations/:conversationId` | none | Deletes the messages too. A linked lead is kept, with `conversation_id` set to `null`. **204** |
+
+---
+
 ## Still to be added by module owners
 | Module | Owner |
 |---|---|
