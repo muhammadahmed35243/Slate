@@ -249,9 +249,9 @@ Each **active** Slate assistant has a matching Vapi assistant built from the **s
 
 ---
 
-## Still to be added by module owners
-| Module | Owner |
-|---|---|
-| RLS | Soban |
+## Security model
+Every backend module is documented above. Security works in two layers (NFR-2, NFR-9):
+1. **Express:** `auth` → `loadBusiness` → `requireRole` on every business route, `widgetAuth`/`visitorAuth` on public routes, and `checkLimit` for plan limits.
+2. **Postgres RLS** (`supabase/migrations/002_rls.sql`): the same role matrix inside the database, for anyone using a user's JWT directly.
 
-Each owner adds their own section here in the same format.
+See **`docs/DATABASE.md`** for the migration order and the role matrix as enforced by RLS. `tests/api/rls.test.js` checks it against the live database with real user tokens: isolation between businesses, every role on every table.
