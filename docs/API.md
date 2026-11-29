@@ -149,6 +149,21 @@ View, resolve, notes: any member. Delete: owner or manager.
 | POST | `/businesses/:businessId/conversations/:conversationId/messages` | `{ content }` (1–2000 chars) | **Staff reply**, any member. Stored as `sender: 'staff'` with the replying user. The visitor's widget picks it up by polling `GET /public/:widgetKey/conversations/:id/messages?after=`. A **New** lead on this conversation becomes **Contacted**. Voice conversations give **409 `CHANNEL_NOT_SUPPORTED`**. **201** with the message |
 | DELETE | `/businesses/:businessId/conversations/:conversationId` | none | Deletes the messages too. A linked lead is kept, with `conversation_id` set to `null`. **204** |
 
+## Leads (owner: Sajjad)
+View, create, edit, move: any member. Delete: owner or manager.
+
+Status follows **D2 Fig. 14** (`utils/leadStateMachine.js`): `new → contacted | lost`, `contacted → won | lost`. `won` and `lost` are final. Any other move gives **409 `INVALID_TRANSITION`** with `details: { from, to, allowed }`. `status_changed_at` is set by a DB trigger.
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| GET | `/businesses/:businessId/leads?status&search&limit` | none | Newest first. `status` takes one or a comma list (`new,contacted`). `search` matches name or contact. `limit` up to 500 (default 200). Each lead includes `service` |
+| POST | `/businesses/:businessId/leads` | `{ name, contact?, service_id?, notes?, conversation_id? }` | Manual lead, always starts **new**. Ids must belong to this business (**400**). One lead per conversation (**409 `LEAD_EXISTS`**). **201** |
+| GET | `/businesses/:businessId/leads/:leadId` | none | Lead + `conversation` summary (or `null`) + `appointments[]` |
+| PATCH | `/businesses/:businessId/leads/:leadId` | `{ status?, name?, contact?, service_id?, notes? }` | Status changes are checked against the diagram. If someone else moved the lead at the same moment you get **409 `STALE_LEAD`**. Logs `lead.<status>` |
+| DELETE | `/businesses/:businessId/leads/:leadId` | none | Appointments are kept (their `lead_id` becomes `null`). **204** |
+
+Automatic moves: a staff reply in Conversations turns a **new** lead into **contacted**. A booking made in the widget chat makes the lead **won**.
+
 ---
 
 ## Still to be added by module owners

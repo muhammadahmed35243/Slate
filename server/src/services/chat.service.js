@@ -4,6 +4,7 @@ import { buildSystemPrompt } from './prompt.service.js';
 import { logActivity } from './activity.service.js';
 import { computeSlots, zonedTimeToUtc, localDate, formatTime as localTime, formatDay as localDayLabel, isDateStr, dayWindow } from '../utils/slots.js';
 import { pathTo } from '../utils/leadStateMachine.js';
+import { upsertConversationLead } from './lead.service.js';
 
 // Widget chat engine: OpenAI with tool calling, so the assistant can
 //   capture_lead         → save the visitor as a lead
@@ -13,7 +14,7 @@ import { pathTo } from '../utils/leadStateMachine.js';
 // and explain the problem to the visitor in plain words.
 //
 // Slot maths: utils/slots.js (KAN-28). Lead status rules: utils/leadStateMachine.js.
-// TODO(KAN-31, KAN-32): the lead/booking writes move to lead.service and booking.service.
+// Leads: lead.service (KAN-31). TODO(KAN-32): booking writes move to booking.service.
 
 const MAX_TOOL_ROUNDS = 3;
 const MAX_DAYS_AHEAD = 60;
@@ -72,39 +73,6 @@ function checkDate(date, business) {
 }
 
 const cleanText = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
-
-// One lead per conversation (leads.conversation_id is unique): create it once, then keep it updated.
-async function upsertLead({ business, conversationId, name, contact, serviceId }) {
-  const existing = must(
-    await adminClient
-      .from('leads')
-      .select('id, status')
-      .eq('business_id', business.id)
-      .eq('conversation_id', conversationId)
-      .maybeSingle(),
-  );
-  const fields = { name, contact, ...(serviceId && { service_id: serviceId }) };
-
-  await adminClient
-    .from('conversations')
-    .update({ visitor_name: name, visitor_contact: contact })
-    .eq('id', conversationId)
-    .eq('business_id', business.id);
-
-  if (existing) {
-    const lead = must(await adminClient.from('leads').update(fields).eq('id', existing.id).select('id, status').single());
-    return { lead, created: false };
-  }
-  const lead = must(
-    await adminClient
-      .from('leads')
-      .insert({ business_id: business.id, conversation_id: conversationId, ...fields })
-      .select('id, status')
-      .single(),
-  );
-  await logActivity(business.id, null, 'lead.created', `New lead "${name}" from chat`);
-  return { lead, created: true };
-}
 
 // ───────────── the tools ─────────────
 
@@ -168,7 +136,7 @@ const handlers = {
     const contact = cleanText(args.contact, 120);
     if (!name || contact.length < 5) return { error: 'missing_details', message: 'Ask for both a name and a phone number or email.' };
     const service = args.service ? findService(assistant, args.service) : null;
-    const { created } = await upsertLead({ business, conversationId, name, contact, serviceId: service?.id });
+    const { created } = await upsertConversationLead({ businessId: business.id, conversationId, name, contact, serviceId: service?.id });
     return { saved: true, updated: !created };
   },
 
@@ -210,7 +178,7 @@ const handlers = {
       return { error: 'slot_unavailable', message: 'That time is not free. Offer other times from get_available_slots.' };
     }
 
-    const { lead } = await upsertLead({ business, conversationId, name, contact, serviceId: service.id });
+    const { lead } = await upsertConversationLead({ businessId: business.id, conversationId, name, contact, serviceId: service.id });
     const { data: appt, error } = await adminClient
       .from('appointments')
       .insert({ business_id: business.id, lead_id: lead.id, service_id: service.id, scheduled_at: start.toISOString() })

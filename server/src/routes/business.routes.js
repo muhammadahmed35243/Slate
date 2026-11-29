@@ -16,6 +16,7 @@ import faqRoutes from './faq.routes.js';
 import serviceRoutes from './service.routes.js';
 import assistantRoutes from './assistant.routes.js';
 import conversationRoutes from './conversation.routes.js';
+import leadRoutes from './lead.routes.js';
 
 const router = Router();
 
@@ -46,5 +47,6 @@ router.use('/:businessId/faqs', member, faqRoutes);
 router.use('/:businessId/services', member, serviceRoutes);
 router.use('/:businessId/assistants', member, assistantRoutes);
 router.use('/:businessId/conversations', member, conversationRoutes);
+router.use('/:businessId/leads', member, leadRoutes);
 
 export default router;
