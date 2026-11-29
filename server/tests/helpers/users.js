@@ -30,3 +30,12 @@ export async function deleteTestUser(user) {
   await adminClient.from('businesses').delete().eq('owner_id', user.id);
   await adminClient.auth.admin.deleteUser(user.id);
 }
+
+// A Supabase client that acts AS this user (their JWT), so Postgres RLS applies,
+// the same as supabase-js in the browser or req.db in Express.
+export function dbAs({ token }) {
+  return createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, {
+    auth: { persistSession: false },
+    global: { headers: { Authorization: `Bearer ${token}` } },
+  });
+}
