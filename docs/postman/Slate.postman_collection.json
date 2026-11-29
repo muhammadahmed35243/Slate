@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Slate API",
-    "description": "Slate backend (Express + Supabase).\n\n1. Set the collection variables `supabaseUrl`, `anonKey` (publishable key), `email` and `password`. The demo user from `npm run seed -w server` works: demo@sunrisedental.test + SEED_DEMO_PASSWORD from server/.env.\n2. Run **Auth → Log in**. It saves `token` automatically.\n3. Run **Businesses → List my businesses**. It saves `businessId` and `widgetKey` from the first business.\n\nEvery request under Me, Businesses, Maps, FAQs, Services and Assistants sends `Authorization: Bearer {{token}}` (set at collection level).",
+    "description": "Slate backend (Express + Supabase).\n\n1. Set the collection variables `supabaseUrl`, `anonKey` (publishable key), `email` and `password`. The demo user from `npm run seed -w server` works: demo@sunrisedental.test + SEED_DEMO_PASSWORD from server/.env.\n2. Run **Auth → Log in**. It saves `token` automatically.\n3. Run **Businesses → List my businesses**. It saves `businessId` and `widgetKey` from the first business.\n\nEvery request under Me, Businesses, Maps, FAQs, Services, Assistants, Conversations, Leads and Appointments sends `Authorization: Bearer {{token}}` (set at collection level).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -22,7 +22,10 @@
     { "key": "serviceId", "value": "" },
     { "key": "assistantId", "value": "" },
     { "key": "conversationId", "value": "" },
-    { "key": "visitorToken", "value": "" }
+    { "key": "visitorToken", "value": "" },
+    { "key": "leadId", "value": "" },
+    { "key": "appointmentId", "value": "" },
+    { "key": "slotStart", "value": "" }
   ],
   "item": [
     {
@@ -509,6 +512,279 @@
       ]
     },
     {
+      "name": "Conversations",
+      "item": [
+        {
+          "name": "List conversations (saves conversationId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.items.length) pm.collectionVariables.set('conversationId', r.items[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/conversations?status=open&limit=20"
+          }
+        },
+        {
+          "name": "Search conversations (name, contact or message text)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/conversations?search=cleaning&channel=chat"
+          }
+        },
+        {
+          "name": "Get conversation (thread + lead)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/conversations/{{conversationId}}"
+          }
+        },
+        {
+          "name": "Staff reply (New lead → Contacted)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Hi! This is the front desk. How can we help?\"\n}"
+            },
+            "url": "{{baseUrl}}/businesses/{{businessId}}/conversations/{{conversationId}}/messages"
+          }
+        },
+        {
+          "name": "Resolve + notes",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"resolved\",\n  \"notes\": \"Booked for next week\"\n}"
+            },
+            "url": "{{baseUrl}}/businesses/{{businessId}}/conversations/{{conversationId}}"
+          }
+        },
+        {
+          "name": "Delete conversation (owner/manager)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/conversations/{{conversationId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Leads",
+      "item": [
+        {
+          "name": "List leads for the kanban (?status=)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/leads?status=new,contacted"
+          }
+        },
+        {
+          "name": "Create manual lead (saves leadId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('leadId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Walk-in Ayesha\",\n  \"contact\": \"0300 1234567\",\n  \"notes\": \"Asked about braces\"\n}"
+            },
+            "url": "{{baseUrl}}/businesses/{{businessId}}/leads"
+          }
+        },
+        {
+          "name": "Get lead (conversation + appointments)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/leads/{{leadId}}"
+          }
+        },
+        {
+          "name": "Move lead: New → Contacted",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"contacted\"\n}"
+            },
+            "url": "{{baseUrl}}/businesses/{{businessId}}/leads/{{leadId}}"
+          }
+        },
+        {
+          "name": "Invalid move: Contacted → New (409)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"new\"\n}"
+            },
+            "url": "{{baseUrl}}/businesses/{{businessId}}/leads/{{leadId}}"
+          }
+        },
+        {
+          "name": "Delete lead (owner/manager)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/leads/{{leadId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Appointments",
+      "item": [
+        {
+          "name": "Free slots (saves slotStart)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.slots && r.slots.length) pm.collectionVariables.set('slotStart', r.slots[0].start);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/appointments/slots?serviceId={{serviceId}}&date=2026-12-07"
+          }
+        },
+        {
+          "name": "Book appointment for a lead (lead → Won)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('appointmentId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"service_id\": \"{{serviceId}}\",\n  \"scheduled_at\": \"{{slotStart}}\",\n  \"lead_id\": \"{{leadId}}\"\n}"
+            },
+            "url": "{{baseUrl}}/businesses/{{businessId}}/appointments"
+          }
+        },
+        {
+          "name": "List appointments (?from&to&status)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/appointments?from=2026-12-01&to=2026-12-08&status=scheduled"
+          }
+        },
+        {
+          "name": "Get appointment",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/appointments/{{appointmentId}}"
+          }
+        },
+        {
+          "name": "Reschedule",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scheduled_at\": \"2026-12-07T09:00:00.000Z\"\n}"
+            },
+            "url": "{{baseUrl}}/businesses/{{businessId}}/appointments/{{appointmentId}}"
+          }
+        },
+        {
+          "name": "Cancel",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/appointments/{{appointmentId}}/cancel"
+          }
+        },
+        {
+          "name": "Complete (after it starts)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/appointments/{{appointmentId}}/complete"
+          }
+        },
+        {
+          "name": "Delete appointment (owner/manager)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/businesses/{{businessId}}/appointments/{{appointmentId}}"
+          }
+        }
+      ]
+    },
+    {
       "name": "Public widget (no login)",
       "item": [
         {
@@ -617,6 +893,48 @@
                 "value": "{{visitorToken}}"
               }
             ]
+          }
+        },
+        {
+          "name": "Slot picker: free slots",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "if (r.slots && r.slots.length) pm.collectionVariables.set('slotStart', r.slots[0].start);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/public/{{widgetKey}}/slots?serviceId={{serviceId}}&date=2026-12-07"
+          }
+        },
+        {
+          "name": "Slot picker: book",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"service_id\": \"{{serviceId}}\",\n  \"start\": \"{{slotStart}}\",\n  \"name\": \"Ali\",\n  \"contact\": \"0300 1234567\"\n}"
+            },
+            "url": "{{baseUrl}}/public/{{widgetKey}}/appointments"
           }
         },
         {
