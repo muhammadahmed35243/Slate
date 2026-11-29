@@ -70,3 +70,15 @@ export function constructWebhookEvent(rawBody, signature) {
     throw AppError.badRequest('Invalid Stripe signature');
   }
 }
+
+// Switch an existing subscription to another price (prorated). Stripe sends
+// customer.subscription.updated afterwards, which the webhook syncs.
+export const changeSubscriptionPrice = (subscriptionId, priceId) =>
+  call('changeSubscriptionPrice', async (s) => {
+    const sub = await s.subscriptions.retrieve(subscriptionId);
+    return s.subscriptions.update(subscriptionId, {
+      items: [{ id: sub.items.data[0].id, price: priceId }],
+      proration_behavior: 'create_prorations',
+      cancel_at_period_end: false,
+    });
+  });

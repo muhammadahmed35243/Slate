@@ -1,4 +1,5 @@
-// Creates Slate's three subscription prices in STRIPE TEST MODE (idempotent).
+// Creates Slate's three subscription prices and a customer-portal configuration in
+// STRIPE TEST MODE (idempotent).
 //   npm run stripe:setup -w server            → prints the STRIPE_PRICE_* lines
 //   npm run stripe:setup -w server -- --write → also writes them into server/.env
 // Prices are found again by lookup_key, so re-running never creates duplicates.
@@ -43,6 +44,22 @@ for (const p of PLANS) {
     console.log(`exists  ${p.name}: $${price.unit_amount / 100}/month`);
   }
   lines.push(`${p.env}=${price.id}`);
+}
+
+// The customer portal (card, invoices, cancel) needs a saved configuration, even in test mode.
+const portals = await stripe.billingPortal.configurations.list({ is_default: true, limit: 1 });
+if (portals.data.length) {
+  console.log('exists  customer portal configuration');
+} else {
+  await stripe.billingPortal.configurations.create({
+    business_profile: { headline: 'Slate billing' },
+    features: {
+      invoice_history: { enabled: true },
+      payment_method_update: { enabled: true },
+      subscription_cancel: { enabled: true, mode: 'at_period_end' },
+    },
+  });
+  console.log('created customer portal configuration');
 }
 
 console.log(`\n${lines.join('\n')}`);

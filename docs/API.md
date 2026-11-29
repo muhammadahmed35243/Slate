@@ -214,6 +214,20 @@ Role matrix (D1 §4.3): the **owner** manages the team, a **manager** can view i
 
 Supabase's built-in mailer only sends a few emails per hour. For a real demo, set up SMTP in Supabase (Auth → SMTP). Tests never send email: they create invite links instead.
 
+## Billing (owner: Soban)
+Owner only (role matrix). Stripe is the source of truth for paid plans, and the webhook keeps `subscriptions` in sync. Stored `status`: `active`, `canceling` (ends at period end), `past_due`, `unpaid`, `canceled`.
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| GET | `/businesses/:businessId/billing` | none | `{ plan, status, renewed_at, has_subscription, has_billing_account, usage: { conversations, assistants, seats: { used, limit } }, period_start, plans[], test_mode }`. `limit: null` = unlimited. No Stripe ids are returned |
+| POST | `/businesses/:businessId/billing/checkout` | `{ plan }` (`starter`/`growth`/`pro`) | **First** paid subscription → `{ url }` (Stripe Checkout). Creates the Stripe customer once. Already subscribed → **409 `ALREADY_SUBSCRIBED`** |
+| POST | `/businesses/:businessId/billing/change` | `{ plan }` | Switches an existing subscription (prorated). **Downgrade rule:** blocked while the business uses more assistants or seats than the new plan allows (**409 `DOWNGRADE_BLOCKED`**, `details.blockers`). Returns the billing summary |
+| POST | `/businesses/:businessId/billing/portal` | none | `{ url }` for the Stripe customer portal (card, invoices). **409 `NO_BILLING_ACCOUNT`** before the first checkout |
+| POST | `/businesses/:businessId/billing/cancel` | none | Cancels **at period end** (`status: canceling`). The plan stays until then |
+| POST | `/api/webhooks/stripe` | raw Stripe event | No auth: the **`Stripe-Signature` is verified on the raw body** (bad or missing → **400**). Handles `checkout.session.completed`, `customer.subscription.created/updated` (plan from the price id, status, `renewed_at`) and `customer.subscription.deleted` (back to Free). Events it can't place are acknowledged with `200` so Stripe stops retrying |
+
+**Local testing:** `stripe listen --forward-to localhost:5000/api/webhooks/stripe` prints a `whsec_...` value to put in `STRIPE_WEBHOOK_SECRET`. Pay with test card `4242 4242 4242 4242`.
+
 ## Plans, Stripe and Vapi setup (owner: Soban)
 - **Plans** live in `server/src/config/plans.js`. It's the one table for prices and limits (Free 50 chats/1 assistant/2 seats, Starter $19 150/1/2, Growth $49 500/1/5, Pro $99 unlimited/3/unlimited) and the Stripe price ids.
 - **Stripe** (`integrations/stripe.js`) runs in **test mode only** outside production: the server refuses to start with an `sk_live_` key. Create the three prices once with `npm run stripe:setup -w server -- --write`. It's idempotent (prices are found by `lookup_key`) and writes `STRIPE_PRICE_*` into `server/.env`. Test card: `4242 4242 4242 4242`.
@@ -226,6 +240,6 @@ Supabase's built-in mailer only sends a few emails per hour. For a real demo, se
 ## Still to be added by module owners
 | Module | Owner |
 |---|---|
-| Team & invites, Billing + Stripe webhook, Vapi webhook, RLS | Soban |
+| Vapi webhook, RLS | Soban |
 
 Each owner adds their own section here in the same format.
