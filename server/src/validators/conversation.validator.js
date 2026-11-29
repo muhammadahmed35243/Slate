@@ -27,3 +27,5 @@ export const updateConversationSchema = z
   .partial()
   .strict()
   .refine((d) => Object.keys(d).length > 0, { message: 'Nothing to update' });
+
+export const staffReplySchema = z.object({ content: z.string().trim().min(1, 'Message is empty').max(2000) }).strict();

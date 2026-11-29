@@ -23,3 +23,8 @@ export const remove = async (req, res) => {
   await conversationService.deleteConversation(bid(req), cid(req), req.user.id);
   res.status(204).end();
 };
+
+// POST /businesses/:businessId/conversations/:conversationId/messages  { content }  (staff reply)
+export const reply = async (req, res) => {
+  res.status(201).json(await conversationService.replyAsStaff(bid(req), cid(req), req.valid.body.content, req.user.id));
+};
