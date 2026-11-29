@@ -3,6 +3,9 @@ import { adminClient } from '../config/supabase.js';
 import { AppError } from '../utils/AppError.js';
 import { loadAssistantContext, greetingFor } from './prompt.service.js';
 import { runChat } from './chat.service.js';
+import { listSlots, getFreeSlots, bookAppointment } from './booking.service.js';
+import { upsertConversationLead } from './lead.service.js';
+import { localDate } from '../utils/slots.js';
 import { logActivity } from './activity.service.js';
 
 // Public widget API: no login. A business is identified by its widget_key, and a
@@ -223,4 +226,73 @@ export async function listMessages(widgetKey, conversationId, token, after) {
     .limit(200);
   if (after) q = q.gt('created_at', after);
   return { status: conversation.status, messages: must(await q) };
+}
+
+// ───────────── Non-AI slot picker (KAN-33, NFR-6 fallback) ─────────────
+// Visitors can only see and book services linked to the widget's active assistant
+// (the same list GET /config shows), and only computed free slots (booking.service,
+// visitor mode). The appointment always gets a lead, which becomes Won.
+
+async function widgetContext(widgetKey) {
+  const { id } = await resolveWidget(widgetKey);
+  return loadAssistantContext(id).catch((err) => {
+    if (err.status === 404) throw new AppError('Booking is offline right now', 409, 'ASSISTANT_OFFLINE');
+    throw err;
+  });
+}
+
+function widgetService(assistant, serviceId) {
+  const service = (assistant.services ?? []).find((s) => s.id === serviceId);
+  if (!service) throw AppError.notFound('Service not found');
+  return service;
+}
+
+// GET /public/:widgetKey/slots?serviceId&date
+export async function publicSlots(widgetKey, { serviceId, date }) {
+  const { business, assistant } = await widgetContext(widgetKey);
+  return listSlots(business, widgetService(assistant, serviceId), date);
+}
+
+// POST /public/:widgetKey/appointments  { service_id, start, name, contact, conversation_id? }
+export async function publicBook(widgetKey, body, token) {
+  const { business, assistant } = await widgetContext(widgetKey);
+  const service = widgetService(assistant, body.service_id);
+  const start = new Date(body.start);
+  if (body.conversation_id) await authorizeVisitor(widgetKey, body.conversation_id, token);
+
+  // Check the slot BEFORE creating a lead, so a refused booking leaves nothing behind.
+  // bookAppointment checks again and the unique index catches a race; a visitor who
+  // loses a race keeps a New lead with their details, so the team can follow up.
+  const free = await getFreeSlots(business, service, localDate(start, business.timezone || 'UTC'));
+  if (!free.some((s) => s.getTime() === start.getTime())) {
+    throw new AppError('That time is not available. Please pick another.', 409, 'SLOT_UNAVAILABLE');
+  }
+
+  let leadId;
+  if (body.conversation_id) {
+    ({ lead: { id: leadId } } = await upsertConversationLead({
+      businessId: business.id,
+      conversationId: body.conversation_id,
+      name: body.name,
+      contact: body.contact,
+      serviceId: service.id,
+    }));
+  } else {
+    leadId = must(
+      await adminClient
+        .from('leads')
+        .insert({ business_id: business.id, name: body.name, contact: body.contact, service_id: service.id })
+        .select('id')
+        .single(),
+    ).id;
+    await logActivity(business.id, null, 'lead.created', `New lead "${body.name}" from the booking widget`);
+  }
+
+  const appt = await bookAppointment({ business, service, start, leadId, mode: 'visitor', who: body.name });
+  return {
+    appointment_id: appt.id,
+    scheduled_at: appt.scheduled_at,
+    when: appt.when,
+    service: { id: service.id, name: service.name, duration_minutes: service.duration_minutes },
+  };
 }

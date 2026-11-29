@@ -125,6 +125,14 @@ Read: any member. Write: owner or manager.
 
 A wrong token gives **403**. A missing token gives **401**. A conversation that belongs to another widget gives **404**.
 
+### Slot picker and booking (owner: Sajjad)
+The non-AI way to book (NFR-6 fallback), and what the widget's booking buttons use. Only services **linked to the widget's active assistant** are visible (the same list `/config` shows). Other services give **404**, and a widget with no active assistant gives **409 `ASSISTANT_OFFLINE`**. Bookings are rate limited to 10 per hour per IP.
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| GET | `/public/:widgetKey/slots?serviceId&date` | none | `{ date, service, slots: [{ start, time }] }`, the same engine as the dashboard (`booking.service`) |
+| POST | `/public/:widgetKey/appointments` | `{ service_id, start, name, contact, conversation_id? }` | `start` must be a `start` value from `/slots`, otherwise **409 `SLOT_UNAVAILABLE`**, and nothing is saved. Creates the lead (or reuses the chat's lead when `conversation_id` is sent, which needs `X-Visitor-Token`), books the appointment and marks the lead **won**. A visitor who loses a simultaneous-click race gets **409 `SLOT_TAKEN`** and their details stay as a **new** lead for follow-up. Returns `{ appointment_id, scheduled_at, when, service }`. **201** |
+
 ### Chat tools (owner: Shahzeb)
 While answering a visitor message, the assistant can call these tools (`services/chat.service.js`). There are no separate endpoints: they run inside `POST …/conversations/:conversationId/messages`. The model gets at most 3 tool rounds per message and then must reply in text. `response_ms` is the total time of all model calls.
 

@@ -22,3 +22,7 @@ export const startConversationLimit = make(60 * 60 * 1000, 20, 'Too many new cha
 
 // Sending messages (each one is an AI call).
 export const sendMessageLimit = make(60 * 1000, 15, 'You are sending messages too quickly. Please wait a moment.');
+
+// Public bookings (slot picker): enough for a family booking a few visits, not for a bot
+// filling the calendar.
+export const publicBookingLimit = make(60 * 60 * 1000, 10, 'Too many bookings from this device. Please call the business.');
