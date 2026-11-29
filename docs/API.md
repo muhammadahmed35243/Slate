@@ -172,6 +172,11 @@ Status follows **D2 Fig. 14** (`utils/leadStateMachine.js`): `new → contacted 
 
 Automatic moves: a staff reply in Conversations turns a **new** lead into **contacted**. Booking an appointment for a lead (staff or widget chat) makes it **won**.
 
+**Lead expiry job** (`jobs/leadExpiry.job.js`, D2 Fig. 14 "New → Lost: no follow up within window"):
+- Runs on `LEAD_EXPIRY_CRON` (default hourly, node-cron) and once when the server starts.
+- A lead still **new** after `LEAD_EXPIRY_DAYS` (default 7) since its last status change becomes **lost**. Leads with a scheduled appointment are never expired.
+- Logs one `lead.expired` line per business. Failures are logged and never crash the API.
+
 ## Appointments (owner: Sajjad)
 View, book, reschedule, cancel, complete: any member. Delete: owner or manager. One booking engine (`services/booking.service.js`) serves this API, the chat tools and the public slot picker.
 

@@ -10,6 +10,9 @@ const schema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_MODEL: z.string().default('gpt-4o-mini'),
+  // Lead expiry job (KAN-34): New leads with no follow-up for this many days become Lost.
+  LEAD_EXPIRY_DAYS: z.coerce.number().int().min(1).max(90).default(7),
+  LEAD_EXPIRY_CRON: z.string().default('0 * * * *'), // hourly
   VAPI_API_KEY: z.string().optional(),
   VAPI_WEBHOOK_SECRET: z.string().optional(),
   FIRECRAWL_API_KEY: z.string().optional(),
