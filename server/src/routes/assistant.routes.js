@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireRole } from '../middlewares/requireRole.js';
 import { validate } from '../middlewares/validate.js';
+import { checkLimit } from '../middlewares/planLimits.js';
 import { uploadImage } from '../middlewares/upload.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import {
@@ -19,7 +20,7 @@ const editors = requireRole('owner', 'manager');
 const byId = validate({ params: assistantIdParams });
 
 router.get('/', asyncHandler(assistant.list));
-router.post('/', editors, validate({ body: createAssistantSchema }), asyncHandler(assistant.create));
+router.post('/', editors, validate({ body: createAssistantSchema }), checkLimit('assistants'), asyncHandler(assistant.create));
 router.get('/:assistantId', byId, asyncHandler(assistant.get));
 router.patch('/:assistantId', editors, byId, validate({ body: updateAssistantSchema }), asyncHandler(assistant.update));
 router.delete('/:assistantId', editors, byId, asyncHandler(assistant.remove));
