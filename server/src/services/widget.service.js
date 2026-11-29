@@ -1,4 +1,3 @@
-import { timingSafeEqual } from 'node:crypto';
 import { adminClient } from '../config/supabase.js';
 import { AppError } from '../utils/AppError.js';
 import { loadAssistantContext, greetingFor } from './prompt.service.js';
@@ -8,13 +7,12 @@ import { upsertConversationLead } from './lead.service.js';
 import { localDate } from '../utils/slots.js';
 import { logActivity } from './activity.service.js';
 
-// Public widget API: no login. A business is identified by its widget_key, and a
-// visitor proves they own a conversation with the visitor_token returned when it started.
+// Public widget API: no login. middlewares/widgetAuth.js resolves the business from the
+// widget key (req.widget) and checks the visitor token (req.conversation) BEFORE these
+// run; the monthly chat limit is middlewares/planLimits.js. Functions here receive
+// those already-verified objects.
 // The admin client is used, always filtered by the resolved business id.
 
-// Conversations per calendar month (Billing mockup). Soban's planLimits (KAN-40)
-// will centralise this; until then the rule lives here.
-const MONTHLY_CONVERSATIONS = { free: 50, starter: 150, growth: 500, pro: Infinity };
 const HISTORY_LIMIT = 20;
 const FALLBACK_REPLY =
   "Sorry, I'm having trouble answering right now. Please leave your name and phone number and our team will get back to you shortly.";
@@ -24,21 +22,9 @@ const must = ({ data, error }) => {
   return data;
 };
 
-export async function resolveWidget(widgetKey) {
-  const business = must(
-    await adminClient
-      .from('businesses')
-      .select('id, name, archived_at')
-      .eq('widget_key', widgetKey)
-      .maybeSingle(),
-  );
-  if (!business || business.archived_at) throw AppError.notFound('Widget not found');
-  return business;
-}
-
 // GET /public/:widgetKey/config: everything the widget needs to render.
-export async function getConfig(widgetKey) {
-  const { id } = await resolveWidget(widgetKey);
+export async function getConfig(widget) {
+  const { id } = widget;
   let ctx;
   try {
     ctx = await loadAssistantContext(id);
@@ -74,39 +60,13 @@ export async function getConfig(widgetKey) {
   };
 }
 
-async function checkMonthlyLimit(businessId) {
-  const sub = must(await adminClient.from('subscriptions').select('plan_name').eq('business_id', businessId).maybeSingle());
-  const plan = sub?.plan_name ?? 'free';
-  const limit = MONTHLY_CONVERSATIONS[plan] ?? 50;
-  if (limit === Infinity) return;
-
-  const monthStart = new Date();
-  monthStart.setUTCDate(1);
-  monthStart.setUTCHours(0, 0, 0, 0);
-  const { count, error } = await adminClient
-    .from('conversations')
-    .select('id', { count: 'exact', head: true })
-    .eq('business_id', businessId)
-    .gte('started_at', monthStart.toISOString());
-  if (error) throw error;
-  if (count >= limit) {
-    // The visitor sees a polite message. The owner sees usage on the Billing page.
-    throw new AppError('This chat is temporarily unavailable. Please call the business directly.', 403, 'PLAN_LIMIT', {
-      limit,
-      used: count,
-      plan,
-    });
-  }
-}
-
 // POST /public/:widgetKey/conversations
-export async function startConversation(widgetKey, visitor) {
-  const { id: businessId } = await resolveWidget(widgetKey);
+export async function startConversation(widget, visitor) {
+  const businessId = widget.id;
   const { business, assistant } = await loadAssistantContext(businessId).catch((err) => {
     if (err.status === 404) throw new AppError('Chat is offline right now', 409, 'ASSISTANT_OFFLINE');
     throw err;
   });
-  await checkMonthlyLimit(businessId);
 
   const conversation = must(
     await adminClient
@@ -135,33 +95,10 @@ export async function startConversation(widgetKey, visitor) {
   return { conversation_id: conversation.id, visitor_token: conversation.visitor_token, messages: [greeting] };
 }
 
-const sameToken = (a, b) => {
-  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
-  return timingSafeEqual(Buffer.from(a), Buffer.from(b));
-};
-
-// Loads the conversation only if it belongs to this widget's business AND the token matches.
-async function authorizeVisitor(widgetKey, conversationId, token) {
-  if (!token) throw AppError.unauthorized('Missing visitor token');
-  const { id: businessId } = await resolveWidget(widgetKey);
-  const conversation = must(
-    await adminClient
-      .from('conversations')
-      .select('id, business_id, assistant_id, status, visitor_token')
-      .eq('id', conversationId)
-      .eq('business_id', businessId)
-      .maybeSingle(),
-  );
-  if (!conversation) throw AppError.notFound('Conversation not found');
-  if (!sameToken(conversation.visitor_token, token)) throw AppError.forbidden('Invalid visitor token');
-  return conversation;
-}
-
 const toOpenAiRole = (sender) => (sender === 'visitor' ? 'user' : 'assistant');
 
 // POST /public/:widgetKey/conversations/:conversationId/messages
-export async function sendMessage(widgetKey, conversationId, token, content) {
-  const conversation = await authorizeVisitor(widgetKey, conversationId, token);
+export async function sendMessage(conversation, content) {
   const businessId = conversation.business_id;
 
   const visitorMessage = must(
@@ -216,8 +153,7 @@ export async function sendMessage(widgetKey, conversationId, token, content) {
 
 // GET /public/:widgetKey/conversations/:conversationId/messages?after=ISO
 // The widget polls this to pick up staff replies sent from the dashboard.
-export async function listMessages(widgetKey, conversationId, token, after) {
-  const conversation = await authorizeVisitor(widgetKey, conversationId, token);
+export async function listMessages(conversation, after) {
   let q = adminClient
     .from('messages')
     .select('id, sender, content, created_at')
@@ -233,9 +169,8 @@ export async function listMessages(widgetKey, conversationId, token, after) {
 // (the same list GET /config shows), and only computed free slots (booking.service,
 // visitor mode). The appointment always gets a lead, which becomes Won.
 
-async function widgetContext(widgetKey) {
-  const { id } = await resolveWidget(widgetKey);
-  return loadAssistantContext(id).catch((err) => {
+async function widgetContext(widget) {
+  return loadAssistantContext(widget.id).catch((err) => {
     if (err.status === 404) throw new AppError('Booking is offline right now', 409, 'ASSISTANT_OFFLINE');
     throw err;
   });
@@ -248,17 +183,17 @@ function widgetService(assistant, serviceId) {
 }
 
 // GET /public/:widgetKey/slots?serviceId&date
-export async function publicSlots(widgetKey, { serviceId, date }) {
-  const { business, assistant } = await widgetContext(widgetKey);
+export async function publicSlots(widget, { serviceId, date }) {
+  const { business, assistant } = await widgetContext(widget);
   return listSlots(business, widgetService(assistant, serviceId), date);
 }
 
 // POST /public/:widgetKey/appointments  { service_id, start, name, contact, conversation_id? }
-export async function publicBook(widgetKey, body, token) {
-  const { business, assistant } = await widgetContext(widgetKey);
+// conversation: the visitor's chat (already token-checked) or null.
+export async function publicBook(widget, body, conversation) {
+  const { business, assistant } = await widgetContext(widget);
   const service = widgetService(assistant, body.service_id);
   const start = new Date(body.start);
-  if (body.conversation_id) await authorizeVisitor(widgetKey, body.conversation_id, token);
 
   // Check the slot BEFORE creating a lead, so a refused booking leaves nothing behind.
   // bookAppointment checks again and the unique index catches a race; a visitor who
@@ -269,10 +204,10 @@ export async function publicBook(widgetKey, body, token) {
   }
 
   let leadId;
-  if (body.conversation_id) {
+  if (conversation) {
     ({ lead: { id: leadId } } = await upsertConversationLead({
       businessId: business.id,
-      conversationId: body.conversation_id,
+      conversationId: conversation.id,
       name: body.name,
       contact: body.contact,
       serviceId: service.id,

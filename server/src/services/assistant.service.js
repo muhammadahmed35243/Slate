@@ -10,10 +10,6 @@ import { chatCompletion } from '../integrations/openai.js';
 const FIELDS = 'id, name, tone, greeting_message, avatar_url, is_active, created_at, updated_at';
 const DETAIL = `${FIELDS}, faqs:assistant_faqs(faq:faqs(id, question, answer)), services:assistant_services(service:services(id, name, price, duration_minutes))`;
 
-// Assistants allowed per plan (Billing mockup). Soban's planLimits middleware
-// (KAN-40) will centralise this; until then the rule lives here.
-const ASSISTANT_LIMIT = { free: 1, starter: 1, growth: 1, pro: 3 };
-
 const shape = (a) => ({
   ...a,
   faqs: a.faqs?.map((l) => l.faq).filter(Boolean) ?? [],
@@ -48,32 +44,8 @@ export async function getAssistant(businessId, assistantId) {
   return shape(data);
 }
 
-async function checkAssistantLimit(businessId) {
-  const [sub, existing] = await Promise.all([
-    adminClient.from('subscriptions').select('plan_name').eq('business_id', businessId).maybeSingle().then(must),
-    adminClient
-      .from('assistants')
-      .select('id', { count: 'exact', head: true })
-      .eq('business_id', businessId)
-      .then(({ count, error }) => {
-        if (error) throw error;
-        return count;
-      }),
-  ]);
-  const plan = sub?.plan_name ?? 'free';
-  const limit = ASSISTANT_LIMIT[plan] ?? 1;
-  if (existing >= limit) {
-    throw new AppError(
-      `Your ${plan} plan allows ${limit} assistant${limit > 1 ? 's' : ''}. Upgrade to add more.`,
-      403,
-      'PLAN_LIMIT',
-      { limit, used: existing, plan },
-    );
-  }
-}
-
+// The plan's assistant limit is checked by checkLimit('assistants') on the route (KAN-40).
 export async function createAssistant(businessId, input, actorId) {
-  await checkAssistantLimit(businessId);
   const data = must(
     await adminClient
       .from('assistants')
