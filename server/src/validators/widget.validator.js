@@ -19,3 +19,20 @@ export const sendMessageSchema = z.object({ content: z.string().trim().min(1).ma
 
 export const pollQuery = z.object({ after: z.string().datetime({ offset: true }).optional() });
 
+
+// Non-AI slot picker (KAN-33): the widget lists free times and books one directly.
+export const publicSlotsQuery = z.object({
+  serviceId: z.string().uuid('Invalid service id'),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD'),
+});
+
+export const publicBookingSchema = z
+  .object({
+    service_id: z.string().uuid('Invalid service id'),
+    start: z.string().datetime({ offset: true, message: 'Use the "start" value from /slots' }),
+    name: z.string().trim().min(1).max(120),
+    contact: z.string().trim().min(5, 'Enter a phone number or email').max(120),
+    // Optional: link the booking to the visitor's chat (needs X-Visitor-Token).
+    conversation_id: z.string().uuid('Invalid conversation id').optional(),
+  })
+  .strict();
