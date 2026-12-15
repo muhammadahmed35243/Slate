@@ -6,6 +6,7 @@ import { widgetVoice } from './voice.service.js';
 import { listSlots, getFreeSlots, bookAppointment } from './booking.service.js';
 import { upsertConversationLead } from './lead.service.js';
 import { localDate } from '../utils/slots.js';
+import { uploadAttachment, withAttachmentUrls } from '../utils/storage.js';
 import { logActivity } from './activity.service.js';
 
 // Public widget API: no login. middlewares/widgetAuth.js resolves the business from the
@@ -99,15 +100,23 @@ export async function startConversation(widget, visitor) {
 
 const toOpenAiRole = (sender) => (sender === 'visitor' ? 'user' : 'assistant');
 
-// POST /public/:widgetKey/conversations/:conversationId/messages
-export async function sendMessage(conversation, content) {
+// The model only gets text. Tell it a photo was sent, so it doesn't guess what is in it.
+const forModel = (m) =>
+  m.attachment_path
+    ? `[The customer sent a photo. You cannot see it, but the team can. Their caption: "${m.content}"]`
+    : m.content;
+
+// POST /public/:widgetKey/conversations/:conversationId/messages   text
+// POST /public/:widgetKey/conversations/:conversationId/photos     photo + optional caption
+export async function sendMessage(conversation, content, photo = null) {
   const businessId = conversation.business_id;
+  const attachmentPath = photo && (await uploadAttachment({ businessId, conversationId: conversation.id }, photo));
 
   const visitorMessage = must(
     await adminClient
       .from('messages')
-      .insert({ conversation_id: conversation.id, business_id: businessId, sender: 'visitor', content })
-      .select('id, sender, content, created_at')
+      .insert({ conversation_id: conversation.id, business_id: businessId, sender: 'visitor', content, attachment_path: attachmentPath })
+      .select('id, sender, content, attachment_path, created_at')
       .single(),
   );
   if (conversation.status === 'resolved') {
@@ -118,7 +127,7 @@ export async function sendMessage(conversation, content) {
   const recent = must(
     await adminClient
       .from('messages')
-      .select('sender, content')
+      .select('sender, content, attachment_path')
       .eq('conversation_id', conversation.id)
       .order('created_at', { ascending: false })
       .limit(HISTORY_LIMIT),
@@ -132,7 +141,7 @@ export async function sendMessage(conversation, content) {
     const { text, ms } = await runChat({
       ctx,
       conversationId: conversation.id,
-      history: recent.map((m) => ({ role: toOpenAiRole(m.sender), content: m.content })),
+      history: recent.map((m) => ({ role: toOpenAiRole(m.sender), content: forModel(m) })),
     });
     replyText = text || FALLBACK_REPLY;
     responseMs = ms;
@@ -150,7 +159,7 @@ export async function sendMessage(conversation, content) {
       .single(),
   );
 
-  return { messages: [visitorMessage, reply] };
+  return { messages: await withAttachmentUrls([visitorMessage, reply]) };
 }
 
 // GET /public/:widgetKey/conversations/:conversationId/messages?after=ISO
@@ -158,12 +167,12 @@ export async function sendMessage(conversation, content) {
 export async function listMessages(conversation, after) {
   let q = adminClient
     .from('messages')
-    .select('id, sender, content, created_at')
+    .select('id, sender, content, attachment_path, created_at')
     .eq('conversation_id', conversation.id)
     .order('created_at')
     .limit(200);
   if (after) q = q.gt('created_at', after);
-  return { status: conversation.status, messages: must(await q) };
+  return { status: conversation.status, messages: await withAttachmentUrls(must(await q)) };
 }
 
 // ───────────── Non-AI slot picker (KAN-33, NFR-6 fallback) ─────────────

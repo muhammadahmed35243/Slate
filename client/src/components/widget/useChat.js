@@ -24,7 +24,7 @@ export function useChat(widgetKey) {
   const storageKey = `slate.chat.${widgetKey}`;
   const [chat, setChat] = useState(null); // { id, token }
   const [messages, setMessages] = useState([]);
-  const [pending, setPending] = useState(null); // text being sent
+  const [pending, setPending] = useState(null); // { text, hasPhoto } being sent
   const [error, setError] = useState('');
   // Last message time the POLL has seen. Sending doesn't move it: a staff reply could land
   // between the visitor's message and the assistant's answer.
@@ -64,9 +64,9 @@ export function useChat(widgetKey) {
     return () => { stopped = true; clearTimeout(timer); };
   }, [chat, sending, widgetKey, forget]);
 
-  const send = useCallback(async (content) => {
+  const send = useCallback(async (text, photo) => {
     setError('');
-    setPending(content);
+    setPending({ text, hasPhoto: Boolean(photo) });
     try {
       let current = chat;
       if (!current) {
@@ -76,7 +76,13 @@ export function useChat(widgetKey) {
         setMessages(started.messages);
         setChat(current);
       }
-      const { messages: added } = await publicApi(widgetKey, `/conversations/${current.id}/messages`, { body: { content }, token: current.token });
+      let body = { content: text };
+      if (photo) {
+        body = new FormData();
+        body.append('file', photo, 'photo.jpg');
+        if (text) body.append('caption', text);
+      }
+      const { messages: added } = await publicApi(widgetKey, `/conversations/${current.id}/${photo ? 'photos' : 'messages'}`, { body, token: current.token });
       setMessages((m) => merge(m, added));
       return true;
     } catch (err) {

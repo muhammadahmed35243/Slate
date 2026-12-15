@@ -123,6 +123,7 @@ Read: any member. Write: owner or manager.
 | GET | `/public/:widgetKey/map?w=&h=` | none | PNG map with a marker at the business location (Google key stays server-side) |
 | POST | `/public/:widgetKey/conversations` | `{ visitor_name?, visitor_contact? }` | Starts a chat and stores the greeting. Returns `{ conversation_id, visitor_token, messages: [greeting] }`. **409 `ASSISTANT_OFFLINE`** if there's no active assistant. **403 `PLAN_LIMIT`** once the monthly chats are used up (Free 50, Starter 150, Growth 500, Pro unlimited). **201** |
 | POST | `/public/:widgetKey/conversations/:conversationId/messages` | `{ content }` | Stores the visitor message and an AI reply with `response_ms`. Returns `{ messages: [visitorMessage, reply] }`. If OpenAI fails, a polite fallback reply is stored instead of returning an error. Reopens a resolved conversation |
+| POST | `/public/:widgetKey/conversations/:conversationId/photos` | multipart: `file` (PNG, JPEG or WebP, max 2 MB), `caption?` | Visitor sends a photo. Returns the same as sending a message. Photos are private: messages carry `attachment_url`, a link that expires within an hour (`null` without a photo). The AI is told a photo was sent but can't see it. **201** |
 | GET | `/public/:widgetKey/conversations/:conversationId/messages?after=ISO` | none | `{ status, messages }`. Poll with `after` = the last `created_at` you have, to pick up staff replies |
 
 A wrong token gives **403**. A missing token gives **401**. A conversation that belongs to another widget gives **404**.

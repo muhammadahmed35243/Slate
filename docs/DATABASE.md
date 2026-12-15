@@ -8,6 +8,7 @@ Supabase Postgres. Migrations live in `supabase/migrations/`. Run them in the Su
 | 2 | `001b_grants.sql` | Grants: `service_role` everything, `authenticated` CRUD (filtered by RLS), `anon` nothing |
 | 3 | `003_triggers.sql` | Profile on signup, `updated_at`, `leads.status_changed_at`, `conversations.last_message_at` |
 | 4 | `005_functions.sql` | `create_business()` and other RPCs used by Express |
+| 5 | `006_attachments.sql` | `messages.attachment_path` for photos sent in a chat |
 | 5 | `002_rls.sql` | Row Level Security: helper functions + 37 policies on 14 tables |
 
 `002_rls.sql` is safe to re-run. To check it's applied:
