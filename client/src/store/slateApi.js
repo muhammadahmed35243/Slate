@@ -17,7 +17,7 @@ const baseQuery = async (arg) => {
 export const slateApi = createApi({
   reducerPath: 'slateApi',
   baseQuery,
-  tagTypes: ['Me', 'Business', 'Overview', 'Assistants', 'Faqs', 'Services'],
+  tagTypes: ['Me', 'Business', 'Overview', 'Assistants', 'Faqs', 'Services', 'Conversations', 'Leads', 'Appointments', 'Team', 'Billing'],
   endpoints: (build) => {
     // Every business endpoint takes { bid, ...args } and lives under /businesses/:bid.
     const read = (path, tag, options) =>
@@ -27,6 +27,13 @@ export const slateApi = createApi({
         query: (a) => ({ url: `/businesses/${a.bid}${path(a)}`, method, body: a.body }),
         invalidatesTags: (_result, error) => (error ? [] : tags),
       });
+
+    // ?a=1&b=2 from the filled-in filters only
+    const qs = (filters) => {
+      const set = Object.entries(filters).filter(([, v]) => v !== undefined && v !== '');
+      return set.length ? `?${new URLSearchParams(set)}` : '';
+    };
+    const PIPELINE = ['Conversations', 'Leads', 'Appointments']; // these change each other
 
     return {
       // ── Me ── keyed by user id, so one user's profile is never shown to the next one
@@ -73,6 +80,38 @@ export const slateApi = createApi({
       createServices: write('POST', () => '/services/bulk', ['Services']),
       updateService: write('PATCH', (a) => `/services/${a.id}`, ['Services', 'Assistants']),
       deleteService: write('DELETE', (a) => `/services/${a.id}`, ['Services', 'Assistants']),
+
+      // ── Conversations ──
+      listConversations: read((a) => `/conversations${qs(a.filters)}`, 'Conversations'),
+      getConversation: read((a) => `/conversations/${a.id}`, 'Conversations'),
+      updateConversation: write('PATCH', (a) => `/conversations/${a.id}`, ['Conversations']),
+      replyToConversation: write('POST', (a) => `/conversations/${a.id}/messages`, PIPELINE),
+      deleteConversation: write('DELETE', (a) => `/conversations/${a.id}`, PIPELINE),
+
+      // ── Leads ──
+      listLeads: read((a) => `/leads${qs(a.filters ?? {})}`, 'Leads'),
+      getLead: read((a) => `/leads/${a.id}`, 'Leads'),
+      createLead: write('POST', () => '/leads', PIPELINE),
+      updateLead: write('PATCH', (a) => `/leads/${a.id}`, PIPELINE),
+      deleteLead: write('DELETE', (a) => `/leads/${a.id}`, PIPELINE),
+
+      // ── Appointments ──
+      listAppointments: read((a) => `/appointments${qs(a.filters)}`, 'Appointments'),
+      listSlots: read((a) => `/appointments/slots${qs({ serviceId: a.serviceId, date: a.date })}`, 'Appointments', { keepUnusedDataFor: 0 }),
+      createAppointment: write('POST', () => '/appointments', PIPELINE),
+      rescheduleAppointment: write('PATCH', (a) => `/appointments/${a.id}`, PIPELINE),
+      setAppointmentStatus: write('POST', (a) => `/appointments/${a.id}/${a.action}`, PIPELINE), // cancel | complete
+      deleteAppointment: write('DELETE', (a) => `/appointments/${a.id}`, PIPELINE),
+
+      // ── Team ──
+      listTeam: read(() => '/team', 'Team'),
+      inviteMember: write('POST', () => '/team/invite', ['Team', 'Billing']),
+      changeMemberRole: write('PATCH', (a) => `/team/${a.id}`, ['Team']),
+      removeMember: write('DELETE', (a) => `/team/${a.id}`, ['Team', 'Billing']),
+
+      // ── Billing ──
+      getBilling: read(() => '/billing', 'Billing', { keepUnusedDataFor: 0 }),
+      billingAction: write('POST', (a) => `/billing/${a.action}`, ['Billing']), // checkout | change | portal | sync | cancel
     };
   },
 });
@@ -86,4 +125,10 @@ export const {
   useDeleteAssistantMutation, useLinkAssistantMutation, useUploadAvatarMutation, usePreviewAssistantMutation,
   useListFaqsQuery, useCreateFaqMutation, useCreateFaqsMutation, useUpdateFaqMutation, useDeleteFaqMutation,
   useListServicesQuery, useCreateServiceMutation, useCreateServicesMutation, useUpdateServiceMutation, useDeleteServiceMutation,
+  useListConversationsQuery, useGetConversationQuery, useUpdateConversationMutation, useReplyToConversationMutation, useDeleteConversationMutation,
+  useListLeadsQuery, useGetLeadQuery, useCreateLeadMutation, useUpdateLeadMutation, useDeleteLeadMutation,
+  useListAppointmentsQuery, useListSlotsQuery, useCreateAppointmentMutation, useRescheduleAppointmentMutation,
+  useSetAppointmentStatusMutation, useDeleteAppointmentMutation,
+  useListTeamQuery, useInviteMemberMutation, useChangeMemberRoleMutation, useRemoveMemberMutation,
+  useGetBillingQuery, useBillingActionMutation,
 } = slateApi;

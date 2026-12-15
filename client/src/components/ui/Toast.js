@@ -21,7 +21,7 @@ function Toast({ id, kind, message }) {
 export function Toaster() {
   const toasts = useSelector((s) => s.toasts);
   return (
-    <div aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex flex-col items-end gap-2">
+    <div aria-live="polite" className="pointer-events-none fixed inset-x-4 top-4 z-50 flex flex-col items-end gap-2">
       {toasts.map((t) => <Toast key={t.id} {...t} />)}
     </div>
   );

@@ -110,6 +110,21 @@ export async function portal(business) {
   return { url: session.url };
 }
 
+// POST /businesses/:bid/billing/sync: called when the owner returns from Stripe. Reads the
+// subscription from Stripe itself, so a late or blocked webhook can't leave a paid plan inactive.
+// The customer id comes from our own row, never from the request.
+export async function syncFromStripe(businessId) {
+  const sub = await getSub(businessId);
+  const current = sub.stripe_customer_id && (await stripeApi.findSubscription(sub.stripe_customer_id));
+  if (current) {
+    await handleStripeEvent({
+      type: 'customer.subscription.updated',
+      data: { object: { ...current, metadata: { ...current.metadata, business_id: businessId } } },
+    });
+  }
+  return getBilling(businessId);
+}
+
 // POST /businesses/:bid/billing/cancel → stays on the plan until the period ends
 export async function cancel(business, actorId) {
   const sub = await getSub(business.id);
