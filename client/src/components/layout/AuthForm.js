@@ -25,7 +25,8 @@ export function AuthForm({ title, subtitle, submitLabel, onSubmit, children, foo
     <>
       <h1 className="font-display text-2xl font-semibold">{title}</h1>
       <p className="mt-1 text-sm text-muted">{subtitle}</p>
-      <form onSubmit={submit} className="mt-7 space-y-5">
+      {/* method="post": without JavaScript a plain submit must never put the password in the URL */}
+      <form method="post" onSubmit={submit} className="mt-7 space-y-5">
         {children}
         {error && <p role="alert" className="rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger">{error}</p>}
         <Button type="submit" variant="dark" loading={busy} className="w-full">{submitLabel}</Button>

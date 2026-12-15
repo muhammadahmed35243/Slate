@@ -13,3 +13,7 @@ export const formatDateTime = (iso, timeZone) =>
 
 export const initials = (name = '') =>
   name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
+
+// Prices are stored without a currency, so show the plain number.
+export const formatPrice = (price) =>
+  price == null ? '' : new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(price);

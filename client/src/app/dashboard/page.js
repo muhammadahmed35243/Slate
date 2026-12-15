@@ -64,7 +64,7 @@ function ConversationsChart({ chart }) {
 
 export default function OverviewPage() {
   const { business } = useBusiness();
-  const { currentData: data, error, refetch } = useGetOverviewQuery(business.id);
+  const { currentData: data, error, refetch } = useGetOverviewQuery({ bid: business.id });
 
   return (
     <>
