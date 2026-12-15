@@ -38,6 +38,8 @@ Roles: `owner` · `manager` · `staff`. Every route under `/businesses/:business
 | GET | `/businesses/:businessId` | all | none | Business + `subscription` + `my_role` |
 | PATCH | `/businesses/:businessId` | owner | any create field | |
 | DELETE | `/businesses/:businessId` | owner | none | Soft delete (archive). **204** |
+| POST | `/businesses/:businessId/logo` | owner | multipart, field `file` | PNG, JPEG or WebP, max 2 MB, stored in the Supabase Storage `logos` bucket (public URL). Replaces the old logo. Returns the business |
+| DELETE | `/businesses/:businessId/logo` | owner | none | Removes the logo. **204** |
 | POST | `/businesses/import` | any user | `{ url }` | Firecrawl preview: `{ business, services[], faqs[] }`. **Nothing is saved.** Local/private URLs are rejected. |
 | GET | `/businesses/:businessId/overview` | all | none | See below |
 

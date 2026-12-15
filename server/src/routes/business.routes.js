@@ -3,6 +3,7 @@ import { auth } from '../middlewares/auth.js';
 import { loadBusiness } from '../middlewares/loadBusiness.js';
 import { requireRole } from '../middlewares/requireRole.js';
 import { validate } from '../middlewares/validate.js';
+import { uploadImage } from '../middlewares/upload.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import {
   createBusinessSchema,
@@ -41,6 +42,10 @@ router.patch(
   asyncHandler(business.update),
 );
 router.delete('/:businessId', member, requireRole('owner'), asyncHandler(business.remove));
+
+// Logo (owner): multipart, field "file"
+router.post('/:businessId/logo', member, requireRole('owner'), uploadImage, asyncHandler(business.setLogo));
+router.delete('/:businessId/logo', member, requireRole('owner'), asyncHandler(business.removeLogo));
 
 // Overview dashboard (all roles)
 router.get('/:businessId/overview', member, asyncHandler(overview.overview));
