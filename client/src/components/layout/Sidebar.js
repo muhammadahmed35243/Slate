@@ -12,6 +12,7 @@ const NAV = [
   ['Workspace', [
     ['Overview', '/dashboard'],
     ['Assistants', '/dashboard/assistants', 'assistants.view'],
+    ['FAQs and services', '/dashboard/knowledge', 'assistants.view'],
     ['Conversations', '/dashboard/conversations'],
     ['Leads', '/dashboard/leads'],
     ['Appointments', '/dashboard/appointments'],
@@ -88,13 +89,13 @@ export function Sidebar() {
         </nav>
 
         <div className="m-3.5 border-t border-line pt-3">
-          <div className="flex items-center gap-2.5">
+          <Link href="/dashboard/account" className="flex items-center gap-2.5 rounded-lg hover:bg-white/60">
             <Avatar name={me.full_name || me.email} src={me.avatar_url} />
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold">{me.full_name || me.email}</p>
               <p className="text-xs text-muted">{ROLE_LABELS[role]}</p>
             </div>
-          </div>
+          </Link>
           <button type="button" onClick={signOut} className="mt-2 text-xs font-medium text-muted hover:text-ink">Log out</button>
         </div>
       </div>

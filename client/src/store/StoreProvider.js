@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { makeStore } from './index';
 import { sessionChanged } from './authSlice';
 import { businessSelected } from './businessSlice';
+import { onboardingReset } from './onboardingSlice';
 import { slateApi } from './slateApi';
 
 const KEY = 'slate.businessId';
@@ -27,7 +28,11 @@ export function StoreProvider({ children }) {
       const { id, email } = session?.user ?? {};
       if (store.getState().auth.user?.id === id && store.getState().auth.status !== 'loading') return;
       store.dispatch(sessionChanged(id ? { id, email } : null));
-      if (!id) store.dispatch(slateApi.util.resetApiState()); // drop the last user's data
+      if (!id) {
+        // Drop the last user's data
+        store.dispatch(slateApi.util.resetApiState());
+        store.dispatch(onboardingReset());
+      }
     });
 
     return () => {
