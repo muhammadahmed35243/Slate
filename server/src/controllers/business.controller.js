@@ -28,6 +28,17 @@ export const remove = async (req, res) => {
   res.status(204).end();
 };
 
+// POST /api/businesses/:businessId/logo (owner, multipart field "file")
+export const setLogo = async (req, res) => {
+  res.json(await businessService.setLogo(req.business.id, req.file, req.user.id));
+};
+
+// DELETE /api/businesses/:businessId/logo (owner)
+export const removeLogo = async (req, res) => {
+  await businessService.removeLogo(req.business.id, req.user.id);
+  res.status(204).end();
+};
+
 // POST /api/businesses/import: Firecrawl preview, nothing saved
 export const importPreview = async (req, res) => {
   res.json(await importFromWebsite(req.valid.body.url));
