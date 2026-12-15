@@ -87,6 +87,7 @@ function EmbedCard({ business }) {
     <Card title="Add the chat to your website" action={<Button size="sm" variant="dark" onClick={copy}>Copy code</Button>}>
       <p className="text-sm text-muted">Paste this just before the closing &lt;/body&gt; tag on every page.</p>
       <pre className="mt-3 overflow-x-auto rounded-xl bg-panel p-4 text-xs"><code>{code}</code></pre>
+      <a href={`/preview/${business.widget_key}`} target="_blank" rel="noreferrer" className="mt-4 inline-block text-sm font-semibold text-brand">See it on an example website</a>
     </Card>
   );
 }

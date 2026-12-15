@@ -53,7 +53,7 @@ export function LivePreview({ assistant, draft }) {
         {messages.length > 0 && <Button variant="ghost" size="sm" onClick={() => setMessages([])}>Clear</Button>}
       </div>
       <div ref={log} aria-live="polite" className="flex-1 space-y-3 overflow-y-auto py-4 text-sm">
-        <p className={`${bubble} bg-bubble`}>{draft.greeting_message.trim() || `Hi! Welcome to ${business.name}. How can I help?`}</p>
+        <p className={`${bubble} bg-bubble`}>{draft.greeting_message.trim() || `Hi! I'm ${draft.name} from ${business.name}. How can I help you today?`}</p>
         {messages.map((m, i) => (
           <p key={i} className={`${bubble} ${m.role === 'user' ? 'ml-auto bg-ink text-white' : 'bg-bubble'}`}>{m.content}</p>
         ))}
