@@ -1,103 +1,102 @@
-import Image from "next/image";
+import { Logo } from '@/components/layout/Logo';
+import { Button } from '@/components/ui/Button';
 
-export default function Home() {
+const FACTS = [
+  ['24/7', 'Answers visitors'],
+  ['Chat + voice', 'One assistant, two channels'],
+  ['Free', '50 conversations a month'],
+];
+
+const FEATURES = [
+  ['Built from your site', 'Slate reads your existing website and fills in your services, hours and FAQs for you to review.'],
+  ['Every chat becomes a lead', 'Conversations are organized automatically, so nothing your customers ask gets lost.'],
+  ['Your whole team, one place', 'Owners, managers and front desk staff each see exactly what they need.'],
+];
+
+// Same numbers as server/src/config/plans.js
+const PLANS = [
+  ['Free', 0, ['50 conversations a month', '1 assistant', '2 team seats']],
+  ['Starter', 19, ['150 conversations a month', '1 assistant', '2 team seats']],
+  ['Growth', 49, ['500 conversations a month', '1 assistant', '5 team seats']],
+  ['Pro', 99, ['Unlimited conversations', '3 assistants', 'Unlimited seats']],
+];
+
+export default function LandingPage() {
   return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.js
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
-
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+    <>
+      <header className="mx-auto flex max-w-7xl items-center justify-between px-6 py-6">
+        <Logo />
+        <nav aria-label="Main" className="hidden gap-8 text-sm md:flex">
+          <a href="#features">Features</a>
+          <a href="#pricing">Pricing</a>
+        </nav>
+        <div className="flex gap-2">
+          <Button href="/login" variant="outline" size="sm">Log in</Button>
+          <Button href="/signup" variant="dark" size="sm">Try it free</Button>
         </div>
+      </header>
+
+      <main>
+        <section className="mx-auto grid max-w-7xl items-center gap-12 px-6 py-16 lg:grid-cols-2 lg:py-24">
+          <div>
+            <h1 className="font-display text-4xl leading-tight font-semibold sm:text-5xl lg:text-6xl">The front desk that never clocks out.</h1>
+            <p className="mt-6 max-w-md text-lg text-muted">
+              Slate reads your website, learns your services and hours, then answers questions and books appointments for you.
+            </p>
+            <Button href="/signup" className="mt-8">Build my assistant</Button>
+            <dl className="mt-10 flex flex-wrap gap-x-10 gap-y-5">
+              {FACTS.map(([value, label]) => (
+                <div key={label} className="flex flex-col-reverse">
+                  <dt className="text-xs text-muted">{label}</dt>
+                  <dd className="font-display text-xl font-semibold">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+
+          <div aria-label="Example conversation" role="img" className="mx-auto w-full max-w-sm rounded-2xl border border-line bg-white p-5 text-sm shadow-card">
+            <div className="flex items-center gap-3 border-b border-line pb-4">
+              <span className="bg-avatar-gradient size-9 rounded-full" />
+              <div>
+                <p className="font-semibold">Front desk assistant</p>
+                <p className="text-xs text-brand">Online now</p>
+              </div>
+            </div>
+            <div className="mt-4 space-y-3">
+              <p className="mr-10 rounded-xl bg-bubble px-4 py-3">Hi! How can I help today?</p>
+              <p className="ml-10 rounded-xl bg-ink px-4 py-3 text-white">Do you have any openings this Friday?</p>
+              <p className="mr-10 rounded-xl bg-bubble px-4 py-3">Yes, 10am and 2:30pm are open. Want me to book one?</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="features" className="border-y border-line">
+          <div className="mx-auto grid max-w-7xl md:grid-cols-3 md:divide-x md:divide-line">
+            {FEATURES.map(([title, text]) => (
+              <div key={title} className="px-6 py-8">
+                <h2 className="font-display font-semibold">{title}</h2>
+                <p className="mt-2 max-w-xs text-sm text-muted">{text}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section id="pricing" className="mx-auto max-w-7xl px-6 py-20">
+          <h2 className="font-display text-3xl font-semibold">Pricing</h2>
+          <p className="mt-2 text-muted">Start free. Upgrade when you need more conversations or seats.</p>
+          <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {PLANS.map(([name, price, items]) => (
+              <div key={name} className="rounded-2xl border border-line/60 bg-white p-6 shadow-card">
+                <h3 className="font-display font-semibold">{name}</h3>
+                <p className="mt-2"><span className="font-display text-3xl font-semibold">${price}</span><span className="text-sm text-muted"> / month</span></p>
+                <ul className="mt-5 space-y-2 text-sm text-muted">{items.map((i) => <li key={i}>{i}</li>)}</ul>
+              </div>
+            ))}
+          </div>
+        </section>
       </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
-    </div>
+
+      <footer className="border-t border-line px-6 py-8 text-center text-sm text-muted">Slate. AI front desk for small businesses.</footer>
+    </>
   );
 }
