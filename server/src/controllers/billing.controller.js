@@ -21,6 +21,11 @@ export const portal = async (req, res) => {
   res.json(await billing.portal(req.business));
 };
 
+// POST /businesses/:businessId/billing/sync
+export const sync = async (req, res) => {
+  res.json(await billing.syncFromStripe(req.business.id));
+};
+
 // POST /businesses/:businessId/billing/cancel
 export const cancel = async (req, res) => {
   res.json(await billing.cancel(req.business, req.user.id));

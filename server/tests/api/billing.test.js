@@ -63,6 +63,7 @@ suite('Billing (Stripe test mode)', () => {
     expect((await request(app).post(url('/change')).set(as(owner)).send({ plan: 'pro' })).body.error.code).toBe('NO_SUBSCRIPTION');
     expect((await request(app).post(url('/cancel')).set(as(owner))).body.error.code).toBe('NO_SUBSCRIPTION');
     expect((await request(app).post(url('/portal')).set(as(owner))).body.error.code).toBe('NO_BILLING_ACCOUNT');
+    expect((await request(app).post(url('/sync')).set(as(owner))).body.plan.name).toBe('free'); // no customer: nothing to sync
     expect((await request(app).post(url('/checkout')).set(as(owner)).send({ plan: 'free' })).status).toBe(400);
   });
 
@@ -87,6 +88,13 @@ suite('Billing (Stripe test mode)', () => {
     });
     subscriptionId = s.id;
     expect(s.status).toBe('active');
+
+    // The webhook never arrived: returning from Checkout still activates the plan.
+    expect((await request(app).post(url('/sync')).set(as(manager))).status).toBe(403);
+    const synced = await request(app).post(url('/sync')).set(as(owner));
+    expect(synced.status).toBe(200);
+    expect(synced.body).toMatchObject({ plan: { name: 'starter' }, status: 'active', has_subscription: true });
+    expect(await sub()).toMatchObject({ plan_name: 'starter', stripe_subscription_id: subscriptionId });
 
     const res = await sendWebhook('checkout.session.completed', {
       object: 'checkout.session',

@@ -50,6 +50,10 @@ export const createCheckoutSession = ({ customerId, priceId, businessId, plan, s
 export const createPortalSession = ({ customerId, returnUrl }) =>
   call('createPortalSession', (s) => s.billingPortal.sessions.create({ customer: customerId, return_url: returnUrl }));
 
+// The customer's current subscription (ended ones are left out), or null.
+export const findSubscription = (customerId) =>
+  call('findSubscription', async (s) => (await s.subscriptions.list({ customer: customerId, limit: 1 })).data[0] ?? null);
+
 export const retrieveSubscription = (subscriptionId) =>
   call('retrieveSubscription', (s) => s.subscriptions.retrieve(subscriptionId));
 

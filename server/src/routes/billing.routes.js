@@ -14,6 +14,7 @@ router.get('/', asyncHandler(billing.get));
 router.post('/checkout', validate({ body: paidPlanSchema }), asyncHandler(billing.checkout));
 router.post('/change', validate({ body: paidPlanSchema }), asyncHandler(billing.change));
 router.post('/portal', asyncHandler(billing.portal));
+router.post('/sync', asyncHandler(billing.sync));
 router.post('/cancel', asyncHandler(billing.cancel));
 
 export default router;
