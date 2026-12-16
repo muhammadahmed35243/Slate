@@ -18,6 +18,12 @@ export const send = async (req, res) => {
   res.json(await widget.sendMessage(req.conversation, req.valid.body.content));
 };
 
+// POST /api/public/:widgetKey/conversations/:conversationId/photos   (X-Visitor-Token, multipart: file, caption?)
+export const sendPhoto = async (req, res) => {
+  const { caption } = req.valid.body;
+  res.status(201).json(await widget.sendMessage(req.conversation, caption || 'Sent a photo', req.file));
+};
+
 // GET /api/public/:widgetKey/conversations/:conversationId/messages?after=   (X-Visitor-Token)
 export const list = async (req, res) => {
   res.json(await widget.listMessages(req.conversation, req.valid.query.after));

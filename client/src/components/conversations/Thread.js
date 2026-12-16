@@ -21,6 +21,12 @@ function Message({ m }) {
   return (
     <li className={`max-w-[85%] ${mine ? 'ml-auto' : ''}`}>
       <p className={`mb-1 text-xs text-muted ${mine ? 'text-right' : ''}`}>{author}, {timeAgo(m.created_at)}</p>
+      {m.attachment_url && (
+        <a href={m.attachment_url} target="_blank" rel="noreferrer" className="mb-2 block w-fit">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={m.attachment_url} alt="Photo from the visitor" className="max-h-64 max-w-full rounded-2xl" />
+        </a>
+      )}
       <p className={`w-fit rounded-2xl px-4 py-3 text-sm break-words whitespace-pre-wrap ${mine ? 'ml-auto' : ''} ${m.sender === 'visitor' ? 'bg-white shadow-card' : m.sender === 'staff' ? 'bg-brand text-white' : 'bg-ink text-white'}`}>{m.content}</p>
     </li>
   );

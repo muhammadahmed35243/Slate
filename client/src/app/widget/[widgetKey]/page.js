@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
+import { shrinkPhoto } from '@/lib/photo';
 import { publicApi } from '@/lib/publicApi';
 import { BookingPanel } from '@/components/widget/BookingPanel';
 import { InfoPanel } from '@/components/widget/InfoPanel';
@@ -23,33 +24,67 @@ function Bubble({ sender, children }) {
   );
 }
 
+function Photo({ url }) {
+  return (
+    <a href={url} target="_blank" rel="noreferrer">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={url} alt="Photo you sent" className="ml-auto max-h-48 max-w-[85%] rounded-xl" />
+    </a>
+  );
+}
+
 function ChatPanel({ greeting, chat }) {
   const [text, setText] = useState('');
+  const [photo, setPhoto] = useState(null);
+  const [photoError, setPhotoError] = useState('');
+  const picker = useRef(null);
   const log = useRef(null);
   const { messages, pending, error, send } = chat;
 
   useEffect(() => { log.current.scrollTop = log.current.scrollHeight; }, [messages, pending, error]);
 
+  async function pick(e) {
+    const file = e.target.files[0];
+    e.target.value = ''; // so the same file can be picked again
+    if (!file) return;
+    setPhotoError('');
+    try { setPhoto(await shrinkPhoto(file)); } catch { setPhotoError("That file can't be opened as a photo. Try a JPEG or PNG."); }
+  }
+
   async function submit(e) {
     e.preventDefault();
     const content = text.trim();
-    if (!content || pending) return;
+    if ((!content && !photo) || pending) return;
     setText('');
-    if (!(await send(content))) setText(content); // not sent: keep what they typed
+    setPhoto(null);
+    if (!(await send(content, photo))) { setText(content); setPhoto(photo); } // not sent: keep it
   }
 
   return (
     <>
       <div ref={log} role="log" aria-label="Messages" className="flex-1 space-y-3 overflow-y-auto p-4 text-sm">
         {messages.length === 0 && <Bubble sender="assistant">{greeting}</Bubble>}
-        {messages.map((m) => <Bubble key={m.id} sender={m.sender}>{m.content}</Bubble>)}
-        {pending && <Bubble sender="visitor">{pending}</Bubble>}
+        {messages.map((m) => (
+          <div key={m.id} className="space-y-2">
+            {m.attachment_url && <Photo url={m.attachment_url} />}
+            <Bubble sender={m.sender}>{m.content}</Bubble>
+          </div>
+        ))}
+        {pending && <Bubble sender="visitor">{pending.hasPhoto ? `Sending photo… ${pending.text}` : pending.text}</Bubble>}
         {pending && <p className={`${bubble} animate-pulse bg-bubble text-muted`}>Typing…</p>}
-        {error && <p role="alert" className="text-danger">{error}</p>}
+        {(error || photoError) && <p role="alert" className="text-danger">{error || photoError}</p>}
       </div>
+      {photo && (
+        <p className="flex items-center justify-between border-t border-line bg-paper px-4 py-2 text-xs">
+          Photo ready to send
+          <button type="button" onClick={() => setPhoto(null)} className="font-medium text-danger">Remove</button>
+        </p>
+      )}
       <form onSubmit={submit} className="flex gap-2 border-t border-line p-3">
+        <input ref={picker} type="file" accept="image/png,image/jpeg,image/webp" aria-label="Photo" onChange={pick} className="hidden" />
+        <button type="button" aria-label="Add a photo" onClick={() => picker.current.click()} disabled={Boolean(pending)} className="h-11 rounded-xl border border-line px-3 text-sm hover:bg-paper">Photo</button>
         <input aria-label="Message" value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} placeholder="Type a message" autoComplete="off" className="h-11 min-w-0 flex-1 rounded-xl border border-line px-4 text-base sm:text-sm" />
-        <Button type="submit" variant="dark" disabled={!text.trim() || Boolean(pending)}>Send</Button>
+        <Button type="submit" variant="dark" disabled={(!text.trim() && !photo) || Boolean(pending)}>Send</Button>
       </form>
     </>
   );

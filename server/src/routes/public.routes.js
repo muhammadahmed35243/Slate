@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { validate } from '../middlewares/validate.js';
 import { publicReadLimit, startConversationLimit, sendMessageLimit, publicBookingLimit } from '../middlewares/rateLimit.js';
 import { widgetAuth, visitorAuth } from '../middlewares/widgetAuth.js';
+import { uploadImage } from '../middlewares/upload.js';
 import { checkLimit } from '../middlewares/planLimits.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { widgetMapParams, widgetMapQuery } from '../validators/maps.validator.js';
@@ -10,6 +11,7 @@ import {
   conversationParams,
   startConversationSchema,
   sendMessageSchema,
+  photoCaptionSchema,
   pollQuery,
   publicSlotsQuery,
   publicBookingSchema,
@@ -40,6 +42,17 @@ router.post(
   widgetAuth,
   visitorAuth(),
   asyncHandler(widget.send),
+);
+// The visitor token is checked BEFORE the upload is read into memory.
+router.post(
+  '/:widgetKey/conversations/:conversationId/photos',
+  sendMessageLimit,
+  validate({ params: conversationParams }),
+  widgetAuth,
+  visitorAuth(),
+  uploadImage,
+  validate({ body: photoCaptionSchema }),
+  asyncHandler(widget.sendPhoto),
 );
 router.get(
   '/:widgetKey/conversations/:conversationId/messages',

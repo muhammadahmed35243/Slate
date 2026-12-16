@@ -17,6 +17,8 @@ export const startConversationSchema = z
 
 export const sendMessageSchema = z.object({ content: z.string().trim().min(1).max(1000) }).strict();
 
+export const photoCaptionSchema = z.object({ caption: z.string().trim().max(1000).optional() }).strict();
+
 export const pollQuery = z.object({ after: z.string().datetime({ offset: true }).optional() });
 
 

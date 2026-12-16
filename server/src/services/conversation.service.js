@@ -1,5 +1,6 @@
 import { adminClient } from '../config/supabase.js';
 import { AppError } from '../utils/AppError.js';
+import { removeAttachments, withAttachmentUrls } from '../utils/storage.js';
 import { logActivity } from './activity.service.js';
 import { canTransition } from '../utils/leadStateMachine.js';
 
@@ -10,7 +11,7 @@ const LIST_FIELDS =
   'id, visitor_name, visitor_contact, channel, status, started_at, last_message_at, assistant:assistants(id, name)';
 const DETAIL_FIELDS =
   'id, visitor_name, visitor_contact, channel, status, notes, started_at, last_message_at, assistant:assistants(id, name, avatar_url)';
-const MESSAGE_FIELDS = 'id, sender, content, response_ms, created_at, staff:profiles(id, full_name, avatar_url)';
+const MESSAGE_FIELDS = 'id, sender, content, attachment_path, response_ms, created_at, staff:profiles(id, full_name, avatar_url)';
 const PREVIEW_LENGTH = 120;
 
 const must = ({ data, error }) => {
@@ -114,7 +115,7 @@ export async function getConversation(businessId, conversationId) {
       .maybeSingle()
       .then(must),
   ]);
-  return { ...conversation, messages, lead };
+  return { ...conversation, messages: await withAttachmentUrls(messages), lead };
 }
 
 // PATCH /businesses/:bid/conversations/:cid  { status?, notes? }
@@ -135,6 +136,14 @@ export async function updateConversation(businessId, conversationId, changes, ac
 
 // DELETE /businesses/:bid/conversations/:cid  (messages cascade; a linked lead stays, unlinked)
 export async function deleteConversation(businessId, conversationId, actorId) {
+  const photos = must(
+    await adminClient
+      .from('messages')
+      .select('attachment_path')
+      .eq('business_id', businessId)
+      .eq('conversation_id', conversationId)
+      .not('attachment_path', 'is', null),
+  );
   const deleted = must(
     await adminClient
       .from('conversations')
@@ -145,6 +154,7 @@ export async function deleteConversation(businessId, conversationId, actorId) {
       .maybeSingle(),
   );
   if (!deleted) throw AppError.notFound('Conversation not found');
+  await removeAttachments(photos.map((m) => m.attachment_path));
   await logActivity(businessId, actorId, 'conversation.deleted', `Conversation${deleted.visitor_name ? ` with ${deleted.visitor_name}` : ''} deleted`);
 }
 
@@ -182,5 +192,5 @@ export async function replyAsStaff(businessId, conversationId, content, staffUse
   }
 
   await logActivity(businessId, staffUserId, 'conversation.replied', `Replied to ${conversation.visitor_name ?? 'a visitor'}`);
-  return message;
+  return (await withAttachmentUrls([message]))[0];
 }

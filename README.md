@@ -27,7 +27,7 @@ npm install                 # installs client + server (npm workspaces)
    - `FIRECRAWL_API_KEY`;
    - `GOOGLE_MAPS_API_KEY`, with Places API (New), Geocoding API and Maps Static API enabled.
 2. Copy `client/.env.example` to `client/.env.local` and fill in the Supabase URL and the **publishable** key.
-3. In the Supabase dashboard, open the SQL Editor and run the migrations in order: `001_schema.sql`, `001b_grants.sql`, `002_rls.sql` (once added), `003_triggers.sql`, `004_storage.sql` (once added), `005_functions.sql`.
+3. In the Supabase dashboard, open the SQL Editor and run the migrations in order: `001_schema.sql`, `001b_grants.sql`, `002_rls.sql`, `003_triggers.sql`, `005_functions.sql`, `006_attachments.sql`. Storage buckets are created automatically.
 4. Load the demo data with `npm run seed -w server`. This creates the **Sunrise Dental** business, owned by `demo@sunrisedental.test`. The password is saved to `server/.env` as `SEED_DEMO_PASSWORD`.
 
 ## Run
