@@ -112,36 +112,42 @@ export async function sendMessage(conversation, content, photo = null) {
   const businessId = conversation.business_id;
   const attachmentPath = photo && (await uploadAttachment({ businessId, conversationId: conversation.id }, photo));
 
-  const visitorMessage = must(
-    await adminClient
+  // Each query is a ~200 ms round trip and these three don't depend on each other, so they
+  // run together to keep replies under 3 s (NFR-1).
+  const [visitorMessage, recent, context] = await Promise.all([
+    adminClient
       .from('messages')
       .insert({ conversation_id: conversation.id, business_id: businessId, sender: 'visitor', content, attachment_path: attachmentPath })
       .select('id, sender, content, attachment_path, created_at')
-      .single(),
-  );
+      .single()
+      .then(must),
+    adminClient
+      .from('messages')
+      .select('id, sender, content, attachment_path')
+      .eq('conversation_id', conversation.id)
+      .order('created_at', { ascending: false })
+      .limit(HISTORY_LIMIT)
+      .then(must),
+    // Kept as a value: if this fails the visitor still gets the fallback reply below.
+    loadAssistantContext(businessId, conversation.assistant_id ?? undefined).then((ctx) => ({ ctx }), (error) => ({ error })),
+  ]);
   if (conversation.status === 'resolved') {
     await adminClient.from('conversations').update({ status: 'open' }).eq('id', conversation.id);
   }
 
-  // Last N messages as context (oldest → newest), including the one just sent.
-  const recent = must(
-    await adminClient
-      .from('messages')
-      .select('sender, content, attachment_path')
-      .eq('conversation_id', conversation.id)
-      .order('created_at', { ascending: false })
-      .limit(HISTORY_LIMIT),
-  ).reverse();
+  // Last N messages as context (oldest → newest), ending with the one just sent. The history
+  // query ran alongside the insert, so it may or may not have seen that message.
+  const history = [visitorMessage, ...recent.filter((m) => m.id !== visitorMessage.id)].slice(0, HISTORY_LIMIT).reverse();
 
   let replyText;
   let responseMs = null;
   try {
-    const ctx = await loadAssistantContext(businessId, conversation.assistant_id ?? undefined);
+    if (context.error) throw context.error;
     // KAN-25: the assistant can capture leads, check free slots and book appointments.
     const { text, ms } = await runChat({
-      ctx,
+      ctx: context.ctx,
       conversationId: conversation.id,
-      history: recent.map((m) => ({ role: toOpenAiRole(m.sender), content: forModel(m) })),
+      history: history.map((m) => ({ role: toOpenAiRole(m.sender), content: forModel(m) })),
     });
     replyText = text || FALLBACK_REPLY;
     responseMs = ms;

@@ -100,13 +100,11 @@ export const greetingFor = (assistant, business) =>
 // Loads everything the prompt needs. Pass assistantId, or omit it to use the
 // business's first active assistant (what the public widget does).
 export async function loadAssistantContext(businessId, assistantId) {
-  const { data: business, error: bErr } = await adminClient
+  const businessQuery = adminClient
     .from('businesses')
     .select('id, name, category, address, phone, website_url, hours, timezone, lat, lng, logo_url, widget_key, archived_at')
     .eq('id', businessId)
     .maybeSingle();
-  if (bErr) throw bErr;
-  if (!business || business.archived_at) throw AppError.notFound('Business not found');
 
   let q = adminClient
     .from('assistants')
@@ -116,7 +114,10 @@ export async function loadAssistantContext(businessId, assistantId) {
     .eq('business_id', businessId);
   q = assistantId ? q.eq('id', assistantId) : q.eq('is_active', true).order('created_at').limit(1);
 
-  const { data: rows, error: aErr } = await q;
+  // Both at once: the assistant query only needs the business id.
+  const [{ data: business, error: bErr }, { data: rows, error: aErr }] = await Promise.all([businessQuery, q]);
+  if (bErr) throw bErr;
+  if (!business || business.archived_at) throw AppError.notFound('Business not found');
   if (aErr) throw aErr;
   const a = rows?.[0];
   if (!a) throw AppError.notFound(assistantId ? 'Assistant not found' : 'This business has no active assistant');
