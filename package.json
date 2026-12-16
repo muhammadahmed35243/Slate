@@ -10,7 +10,7 @@
     "dev:server": "npm run dev -w server",
     "dev:client": "npm run dev -w client",
     "test": "npm test -w server",
-    "zip": "git archive --format=zip -o slate-backend.zip HEAD server supabase docs/API.md docs/postman README.md package.json package-lock.json"
+    "zip": "git archive --format=zip -o slate.zip HEAD client server supabase docs README.md package.json package-lock.json .gitignore"
   },
   "devDependencies": {
     "concurrently": "^9.2.5"
