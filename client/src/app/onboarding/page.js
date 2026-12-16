@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/Button';
 import { Card, ErrorState } from '@/components/ui/Card';
 import { Input, Select, Textarea } from '@/components/ui/Field';
 import { PageLoader } from '@/components/ui/Spinner';
+import { WEBSITE_KEY } from '@/components/landing/WebsiteStart';
 
 const STEPS = [
   ['Tell us about your business', 'You can change all of this later in Settings.'],
@@ -67,6 +68,16 @@ export default function OnboardingPage() {
   useEffect(() => {
     if (status === 'out') router.replace('/login');
   }, [status, router]);
+
+  // Website typed on the landing page before signing up
+  useEffect(() => {
+    try {
+      const url = sessionStorage.getItem(WEBSITE_KEY);
+      if (!url) return;
+      sessionStorage.removeItem(WEBSITE_KEY);
+      dispatch(businessEdited({ website_url: url }));
+    } catch { /* storage blocked */ }
+  }, [dispatch]);
 
   useEffect(() => {
     if (!business.timezone) dispatch(businessEdited({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }));

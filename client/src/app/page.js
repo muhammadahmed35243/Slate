@@ -1,5 +1,6 @@
 import { Logo } from '@/components/layout/Logo';
 import { Button } from '@/components/ui/Button';
+import { WebsiteStart } from '@/components/landing/WebsiteStart';
 
 const FACTS = [
   ['24/7', 'Answers visitors'],
@@ -43,7 +44,7 @@ export default function LandingPage() {
             <p className="mt-6 max-w-md text-lg text-muted">
               Slate reads your website, learns your services and hours, then answers questions and books appointments for you.
             </p>
-            <Button href="/signup" className="mt-8">Build my assistant</Button>
+            <WebsiteStart />
             <dl className="mt-10 flex flex-wrap gap-x-10 gap-y-5">
               {FACTS.map(([value, label]) => (
                 <div key={label} className="flex flex-col-reverse">
