@@ -188,10 +188,19 @@ export async function runChat({ ctx, history, conversationId }) {
   const toolCtx = { business: ctx.business, assistant: ctx.assistant, conversationId };
   const toolsUsed = [];
   let ms = 0;
+  let booked = null; // last successful book_appointment result
 
   for (let round = 0; ; round += 1) {
     const lastRound = round >= MAX_TOOL_ROUNDS;
-    const res = await chatCompletion({ messages, tools: TOOLS, toolChoice: lastRound ? 'none' : 'auto' });
+    let res;
+    try {
+      res = await chatCompletion({ messages, tools: TOOLS, toolChoice: lastRound ? 'none' : 'auto' });
+    } catch (err) {
+      // NFR-6: the appointment is already saved, so confirm it from the data instead of
+      // telling the visitor to leave their details again.
+      if (booked) return { text: `You're booked: ${booked.service}, ${booked.when}. See you then!`, ms, toolsUsed };
+      throw err;
+    }
     ms += res.ms;
     const calls = res.message.tool_calls ?? [];
     if (!calls.length || lastRound) return { text: res.message.content?.trim() ?? '', ms, toolsUsed };
@@ -206,6 +215,7 @@ export async function runChat({ ctx, history, conversationId }) {
       }
       const result = await executeTool(call.function?.name, args, toolCtx);
       toolsUsed.push(call.function?.name);
+      if (result?.booked) booked = result;
       messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result) });
     }
   }

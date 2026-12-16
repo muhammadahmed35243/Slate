@@ -209,4 +209,21 @@ describe('widget chat with tools (end to end, OpenAI mocked)', () => {
     expect(res.status).toBe(200);
     expect(res.body.messages[1].content).toMatch(/leave your name and phone number/);
   });
+
+  test('if OpenAI fails right after booking, the visitor still gets a confirmation (NFR-6)', async () => {
+    const { cid, token } = await newConversation();
+    replies.push(
+      call('book_appointment', { service: 'Checkup', start: at('16:00'), name: 'Omar', contact: '0300 9998887' }),
+      new Error('boom'),
+    );
+    const res = await request(app)
+      .post(`/api/public/${wk}/conversations/${cid}/messages`)
+      .set('X-Visitor-Token', token)
+      .send({ content: 'Book 4pm please, Omar, 0300 9998887' });
+    expect(res.status).toBe(200);
+    expect(res.body.messages[1].content).toMatch(/^You're booked: Checkup, .*4:00/);
+    expect(res.body.messages[1].content).not.toMatch(/leave your name/);
+    const lead = (await adminClient.from('leads').select('status').eq('conversation_id', cid).single()).data;
+    expect(lead.status).toBe('won');
+  });
 });
