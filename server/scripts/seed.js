@@ -11,6 +11,8 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { adminClient as db } from '../src/config/supabase.js';
+import { env } from '../src/config/env.js';
+import { stripe } from '../src/integrations/stripe.js';
 
 const DEMO_EMAIL = 'demo@sunrisedental.test';
 const ENV_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.env');
@@ -51,17 +53,54 @@ async function findUserByEmail(email) {
   return null;
 }
 
-async function ensureOwner() {
+// Demo users all share SEED_DEMO_PASSWORD, so the demo can log in as each role.
+async function ensureUser(email, fullName) {
   const password = demoPassword();
-  const meta = { full_name: 'Sara Malik' };
-  const existing = await findUserByEmail(DEMO_EMAIL);
+  const meta = { full_name: fullName };
+  const existing = await findUserByEmail(email);
   if (existing) {
     must(await db.auth.admin.updateUserById(existing.id, { password, user_metadata: meta, ban_duration: 'none' }));
     must(await db.from('profiles').update({ full_name: meta.full_name, is_active: true }).eq('id', existing.id));
     return existing.id;
   }
-  const { user } = must(await db.auth.admin.createUser({ email: DEMO_EMAIL, password, email_confirm: true, user_metadata: meta }));
+  const { user } = must(await db.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: meta }));
   return user.id;
+}
+
+const TEAM = [
+  { email: 'alex@sunrisedental.test', name: 'Alex Shaw', role: 'manager' },
+  { email: 'nadia@sunrisedental.test', name: 'Nadia Kapoor', role: 'staff' },
+];
+const INVITED = { email: 'mo@sunrisedental.test', role: 'staff' };
+
+// Growth plan as a real Stripe TEST-mode subscription (test card, no money), so
+// "Manage on Stripe" and plan changes work in the demo. Skipped without Stripe keys.
+async function removeOldStripeCustomer(ownerId) {
+  if (!env.STRIPE_SECRET_KEY) return;
+  const { data } = await db.from('businesses').select('subscriptions(stripe_customer_id)').eq('owner_id', ownerId);
+  for (const b of data ?? []) {
+    const id = [b.subscriptions].flat()[0]?.stripe_customer_id;
+    if (id) await stripe().customers.del(id).catch(() => {}); // also ends its subscriptions
+  }
+}
+
+async function subscribeGrowth(bid) {
+  if (!env.STRIPE_SECRET_KEY || !env.STRIPE_PRICE_GROWTH) return 'free (no Stripe keys)';
+  const customer = await stripe().customers.create({ name: 'Sunrise Dental', email: DEMO_EMAIL, metadata: { business_id: bid } });
+  const pm = await stripe().paymentMethods.attach('pm_card_visa', { customer: customer.id });
+  await stripe().customers.update(customer.id, { invoice_settings: { default_payment_method: pm.id } });
+  const sub = await stripe().subscriptions.create({
+    customer: customer.id,
+    items: [{ price: env.STRIPE_PRICE_GROWTH }],
+    metadata: { business_id: bid, plan: 'growth' },
+  });
+  must(
+    await db
+      .from('subscriptions')
+      .update({ plan_name: 'growth', status: 'active', stripe_customer_id: customer.id, stripe_subscription_id: sub.id, renewed_at: new Date().toISOString() })
+      .eq('business_id', bid),
+  );
+  return 'growth (Stripe test mode)';
 }
 
 // "YYYY-MM-DD" in Pakistan time, n days from today.
@@ -106,9 +145,12 @@ const OPENERS = [
 
 async function seed() {
   console.log('Seeding Sunrise Dental demo…');
-  const ownerId = await ensureOwner();
+  const ownerId = await ensureUser(DEMO_EMAIL, 'Sara Malik');
+  const team = [];
+  for (const m of TEAM) team.push({ ...m, id: await ensureUser(m.email, m.name) });
 
   // Rebuild from scratch: owned businesses cascade-delete everything below them.
+  await removeOldStripeCustomer(ownerId);
   must(await db.from('businesses').delete().eq('owner_id', ownerId));
 
   const business = must(
@@ -136,6 +178,13 @@ async function seed() {
   );
   const bid = business.id;
   must(await db.from('activity_log').update({ created_at: new Date(NOW - 15 * DAY).toISOString() }).eq('business_id', bid));
+  must(
+    await db.from('business_members').insert([
+      ...team.map((m) => ({ business_id: bid, user_id: m.id, invited_email: m.email, role: m.role, status: 'active' })),
+      { business_id: bid, user_id: null, invited_email: INVITED.email, role: INVITED.role, status: 'pending' },
+    ]),
+  );
+  const plan = await subscribeGrowth(bid);
 
   const services = must(await db.from('services').insert(SERVICES.map((x) => ({ ...x, business_id: bid }))).select());
   const faqs = must(
@@ -147,9 +196,9 @@ async function seed() {
       .from('assistants')
       .insert({
         business_id: bid,
-        name: 'Sunny',
+        name: 'Riya',
         tone: 'friendly',
-        greeting_message: 'Hi! I am Sunny from Sunrise Dental. How can I help you today?',
+        greeting_message: 'Hi! Thanks for visiting Sunrise Dental. How can I help today?',
       })
       .select(),
   );
@@ -174,8 +223,14 @@ async function seed() {
   });
   const conversations = must(await db.from('conversations').insert(convRows).select());
 
+  // ~2/3 of conversations become leads, spread across the pipeline.
+  const statuses = ['new', 'new', 'contacted', 'contacted', 'won', 'won', 'won', 'lost'];
+  const plans = conversations.map((c, i) => (i % 3 === 2 ? null : { status: pick(statuses), service: pick(services) }));
+
   const messages = [];
-  conversations.forEach((c) => {
+  conversations.forEach((c, i) => {
+    const lead = plans[i];
+    const first = c.visitor_name.split(' ')[0];
     const [q, a] = pick(OPENERS);
     let t = new Date(c.started_at).getTime();
     const push = (sender, content, response_ms = null) => {
@@ -184,24 +239,50 @@ async function seed() {
     };
     push('visitor', q);
     push('assistant', a, between(700, 2600));
-    push('visitor', rand() < 0.5 ? 'Yes please.' : 'Okay, thanks!');
-    push('assistant', 'Great! Could you share your name and phone number so we can confirm?', between(600, 2200));
+    if (!lead) {
+      push('visitor', 'Okay, thanks!');
+      push('assistant', "You're welcome! Message us any time if you have more questions.", between(600, 2200));
+      return;
+    }
+    push('visitor', `Yes please, for ${lead.service.name.toLowerCase()}.`);
+    push('assistant', 'Great! Could you share your name and phone number or email so we can confirm?', between(600, 2200));
+    push('visitor', `${c.visitor_name}, ${c.visitor_contact}`);
+    push(
+      'assistant',
+      lead.status === 'won'
+        ? `Thanks ${first}! Your ${lead.service.name} is booked. See you at the clinic!`
+        : `Thanks ${first}! Our team will contact you shortly to confirm a time.`,
+      between(700, 2400),
+    );
+    if (lead.status === 'contacted') {
+      t += between(20, 120) * 60 * 1000;
+      messages.push({
+        conversation_id: c.id, business_id: bid, sender: 'staff', staff_user_id: ownerId,
+        content: `Hi ${first}, this is Sara from Sunrise Dental. Would tomorrow at 11am work for your ${lead.service.name.toLowerCase()}?`,
+        created_at: new Date(t).toISOString(),
+      });
+    }
   });
   must(await db.from('messages').insert(messages));
 
-  // ---- leads for ~2/3 of conversations, spread across the pipeline ----
-  const statuses = ['new', 'new', 'contacted', 'contacted', 'won', 'won', 'won', 'lost'];
+  // last_message_at drives the inbox order
+  const lastAt = new Map();
+  for (const m of messages) lastAt.set(m.conversation_id, m.created_at);
+  for (const c of conversations) must(await db.from('conversations').update({ last_message_at: lastAt.get(c.id) }).eq('id', c.id));
+
+  // ---- leads, matching what each chat says ----
   const leadRows = conversations
-    .filter((_, i) => i % 3 !== 2)
-    .map((c, i) => {
+    .map((c, i) => [c, plans[i]])
+    .filter(([, lead]) => lead)
+    .map(([c, lead]) => {
       const createdAt = new Date(new Date(c.started_at).getTime() + 5 * 60 * 1000).toISOString();
       return {
         business_id: bid,
         conversation_id: c.id,
         name: c.visitor_name,
         contact: c.visitor_contact,
-        service_id: pick(services).id,
-        status: pick(statuses),
+        service_id: lead.service.id,
+        status: lead.status,
         created_at: createdAt,
         status_changed_at: createdAt,
       };
@@ -252,9 +333,9 @@ async function seed() {
 
   console.log(`Done: business ${bid}`);
   console.log(`  widget key   ${business.widget_key}`);
-  console.log(`  ${services.length} services, ${faqs.length} FAQs, 1 assistant`);
+  console.log(`  ${services.length} services, ${faqs.length} FAQs, 1 assistant, ${team.length + 1} members + 1 invite, plan ${plan}`);
   console.log(`  ${conversations.length} conversations, ${messages.length} messages, ${leads.length} leads, ${apptRows.length} appointments`);
-  console.log(`Log in as ${DEMO_EMAIL} with SEED_DEMO_PASSWORD from server/.env`);
+  console.log(`Log in as ${DEMO_EMAIL} (owner), ${TEAM.map((m) => `${m.email} (${m.role})`).join(', ')}, all with SEED_DEMO_PASSWORD from server/.env`);
 }
 
 seed().catch((err) => {
