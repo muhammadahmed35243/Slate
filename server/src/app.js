@@ -9,6 +9,10 @@ import { notFound, errorHandler } from './middlewares/errorHandler.js';
 
 const app = express();
 
+// In production requests arrive through a proxy (Vercel's /api rewrite), so read the
+// visitor's real IP from X-Forwarded-For: rate limits must be per visitor, not per proxy.
+if (env.NODE_ENV === 'production') app.set('trust proxy', 1);
+
 app.use(helmet());
 app.use(cors({ origin: env.CLIENT_URL, credentials: true }));
 if (env.NODE_ENV !== 'test') app.use(morgan('dev'));

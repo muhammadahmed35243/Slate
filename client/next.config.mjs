@@ -1,5 +1,12 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // In production the browser calls this site's own /api (https), and Vercel forwards it
+  // to the Express server (API_ORIGIN, e.g. http://<server-ip>:5050). No CORS, no mixed
+  // content, no domain needed for the API. Webhooks (Stripe, Vapi) use the same path.
+  async rewrites() {
+    if (!process.env.API_ORIGIN) return [];
+    return [{ source: '/api/:path*', destination: `${process.env.API_ORIGIN}/api/:path*` }];
+  },
   async headers() {
     return [
       {
