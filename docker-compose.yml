@@ -1,0 +1,23 @@
+# Slate API on a server: docker compose up -d --build
+# Secrets live in server/.env on the server (never committed). The frontend runs on Vercel.
+services:
+  slate-api:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    image: slate-api:latest
+    container_name: slate-api
+    env_file: server/.env
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+    ports:
+      - "${SLATE_API_PORT:-5050}:5000"
+    restart: unless-stopped
+    mem_limit: 384m
+    cpus: 0.75
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
