@@ -1,0 +1,13 @@
+# Build context for client/Dockerfile (the root .dockerignore is for the API image).
+**/node_modules
+**/.env
+**/.env.*
+.git
+client/.next
+server/src
+server/tests
+server/scripts
+docs
+data
+*.zip
+*.log

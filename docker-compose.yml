@@ -1,7 +1,44 @@
-# Slate API on a server: docker compose up -d --build
-# Secrets live in server/.env on the server (never committed). The frontend runs on Vercel.
+# Whole Slate app on one server:   docker compose up -d --build
+#   caddy  :80/:443  HTTPS, routes /api/* → api, everything else → web
+#   web    Next.js frontend (port 3000, internal only)
+#   api    Express API      (port 5000, internal only)
+# Needs two files on the server (never committed): .env (root, see .env.example) and server/.env.
 services:
-  slate-api:
+  caddy:
+    image: caddy:2-alpine
+    container_name: slate-caddy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web, api]
+    restart: unless-stopped
+    mem_limit: 128m
+    logging: &logs
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  web:
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:?set in .env}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:?set in .env}
+        NEXT_PUBLIC_VAPI_PUBLIC_KEY: ${NEXT_PUBLIC_VAPI_PUBLIC_KEY:-}
+        NEXT_PUBLIC_API_URL: /api
+    image: slate-web:latest
+    container_name: slate-web
+    restart: unless-stopped
+    mem_limit: 512m
+    logging: *logs
+
+  api:
     build:
       context: .
       dockerfile: server/Dockerfile
@@ -11,13 +48,10 @@ services:
     environment:
       NODE_ENV: production
       PORT: 5000
-    ports:
-      - "${SLATE_API_PORT:-5050}:5000"
     restart: unless-stopped
     mem_limit: 384m
-    cpus: 0.75
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+    logging: *logs
+
+volumes:
+  caddy_data:
+  caddy_config:
