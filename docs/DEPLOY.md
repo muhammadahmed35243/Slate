@@ -1,45 +1,55 @@
 # Deploying Slate
 
-| Part | Where | How |
+The whole app runs in Docker on one server (`docker-compose.yml`):
+
+| Container | What | Port |
 |---|---|---|
-| Frontend (Next.js, `client/`) | Vercel project `slate-fswd` → https://slate-fswd.vercel.app | `vercel deploy --prod` from `client/` |
-| API (Express, `server/`) | DigitalOcean droplet, Docker container `slate-api`, port 5050, folder `/opt/slate` | `docker compose up -d --build` |
-| Database, auth, storage | Supabase | migrations in `supabase/migrations/` (see `docs/DATABASE.md`) |
+| `slate-caddy` | Caddy: HTTPS (automatic Let's Encrypt certificate), sends `/api/*` to the API and everything else to the web app | 80, 443 (public) |
+| `slate-web` | Next.js frontend (`client/Dockerfile`, standalone build) | 3000 (internal) |
+| `slate-api` | Express API (`server/Dockerfile`) | 5000 (internal) |
 
-The browser only talks to `https://slate-fswd.vercel.app`. Requests to `/api/*` are forwarded by Vercel to the API (`API_ORIGIN`, see `client/next.config.mjs`), so the API needs no domain or SSL of its own, and there's no CORS or mixed-content problem. Stripe and Vapi webhooks use the same path.
+Database, auth and storage are on Supabase (migrations in `supabase/migrations/`, see `docs/DATABASE.md`).
 
-## API on the server
+The browser only talks to one HTTPS address, so there is no CORS or mixed-content problem, and the
+microphone works for voice calls (browsers require HTTPS for it). Without a domain, use
+`<ip-with-dashes>.sslip.io` (e.g. `168-144-47-52.sslip.io`), which points to the server's IP.
+
+## First setup
 
 ```bash
 ssh root@<server-ip>
-cd /opt/slate
-git pull                          # latest main
-docker compose up -d --build      # rebuild + restart only slate-api
-docker ps --filter name=slate-api # should say (healthy)
-docker logs -f slate-api          # logs
+curl -fsSL https://get.docker.com | sh          # Docker + compose plugin
+git clone https://github.com/muhammadahmed35243/Slate.git /opt/slate && cd /opt/slate
+cp .env.example .env                             # SITE_ADDRESS + public keys for the web build
+cp server/.env.example server/.env               # API secrets (chmod 600)
+docker compose up -d --build
 ```
 
-- Secrets live in `/opt/slate/server/.env` (mode 600, never committed). It uses the same keys as `server/.env.example`, plus:
-  - `CLIENT_URL=https://slate-fswd.vercel.app`
-  - `PUBLIC_API_URL=https://slate-fswd.vercel.app/api`
-- After editing `.env`: `docker compose up -d --force-recreate`.
-- The container is capped at 384 MB / 0.75 CPU and restarts automatically. It shares the droplet with other projects: only ever use `docker compose` inside `/opt/slate`.
+- `.env` (root): `SITE_ADDRESS`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_VAPI_PUBLIC_KEY`.
+  These are baked into the web build, so change them → rebuild `web`.
+- `server/.env`: as `server/.env.example`, plus `CLIENT_URL=https://<SITE_ADDRESS>` and `PUBLIC_API_URL=https://<SITE_ADDRESS>/api`.
+- Neither file is ever committed.
 
-## Frontend on Vercel
+## Everyday commands (in `/opt/slate`)
 
-Environment variables (Production):
+```bash
+docker compose ps                    # status of the 3 containers (api should be healthy)
+docker compose logs -f api           # logs (api | web | caddy)
+git pull && docker compose up -d --build   # deploy the latest main
+docker compose up -d --force-recreate api  # after editing server/.env
+docker compose restart               # restart everything
+docker compose down                  # stop everything
+```
 
-| Name | Value |
-|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | same as the server's Supabase URL and anon key |
-| `NEXT_PUBLIC_API_URL` | `/api` |
-| `NEXT_PUBLIC_VAPI_PUBLIC_KEY` | Vapi public key |
-| `API_ORIGIN` | `http://<server-ip>:5050` |
-
-`client/vercel.json` sets the framework to Next.js, and `client/package.json` pins Node 22.
+Memory caps: api 384 MB, web 512 MB, caddy 128 MB; all restart automatically.
 
 ## One-time dashboard settings
 
-- **Supabase → Authentication → URL Configuration:** Site URL `https://slate-fswd.vercel.app`, and redirect URL `https://slate-fswd.vercel.app/auth/callback` (signup, reset and invite emails).
-- **Stripe (test mode) → Webhooks:** endpoint `https://slate-fswd.vercel.app/api/webhooks/stripe`, with events `checkout.session.completed` and `customer.subscription.created/updated/deleted`. Put its `whsec_...` in `STRIPE_WEBHOOK_SECRET` on the server.
-- **Vapi:** save each assistant once in the dashboard, so it syncs with the live webhook URL.
+- **Supabase → Authentication → URL Configuration:** Site URL `https://<SITE_ADDRESS>`, redirect URL `https://<SITE_ADDRESS>/auth/callback`.
+- **Stripe (test mode) → Webhooks:** `https://<SITE_ADDRESS>/api/webhooks/stripe` with `checkout.session.completed` and `customer.subscription.created/updated/deleted`; its `whsec_...` goes in `STRIPE_WEBHOOK_SECRET`.
+- **Vapi:** save each assistant once (or re-sync) so calls report to `https://<SITE_ADDRESS>/api/webhooks/vapi`.
+
+## Alternative: frontend on Vercel
+
+`client/next.config.mjs` forwards `/api/*` to `API_ORIGIN` when that variable is set, so the frontend can
+also run on Vercel (`client/vercel.json`) with only the API in Docker.

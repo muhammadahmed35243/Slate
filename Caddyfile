@@ -1,0 +1,11 @@
+# One HTTPS address for the whole app. Caddy gets the certificate automatically.
+# SITE_ADDRESS comes from the root .env, e.g. 168-144-47-52.sslip.io (no domain needed).
+{$SITE_ADDRESS} {
+	encode gzip
+	handle /api/* {
+		reverse_proxy api:5000
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+}

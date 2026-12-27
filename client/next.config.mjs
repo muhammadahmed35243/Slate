@@ -1,6 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // In production the browser calls this site's own /api (https), and Vercel forwards it
+  // Docker image (client/Dockerfile): a self-contained server in .next/standalone.
+  ...(process.env.BUILD_STANDALONE === '1' && { output: 'standalone' }),
+  // On Vercel, the browser calls this site's own /api (https), and Vercel forwards it
   // to the Express server (API_ORIGIN, e.g. http://<server-ip>:5050). No CORS, no mixed
   // content, no domain needed for the API. Webhooks (Stripe, Vapi) use the same path.
   async rewrites() {
